@@ -198,12 +198,7 @@ export default function PaymentSettingsScreen(): React.JSX.Element {
             {t("paymentSettings.unsavedChanges")}
           </Typography>
           <View className="flex-row gap-2">
-            <Button
-              size="icon"
-              variant="ghost"
-              onPress={handleCancel}
-              disabled={reorderMutation.isPending}
-            >
+            <Button variant="ghost" onPress={handleCancel} disabled={reorderMutation.isPending}>
               {t("common.cancel")}
             </Button>
             <Button size="sm" onPress={handleSave} disabled={reorderMutation.isPending}>
