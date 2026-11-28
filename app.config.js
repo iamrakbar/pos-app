@@ -185,6 +185,9 @@ module.exports = {
     },
     extra: {
       buildVariant: variantName,
+      midtransEnvironment:
+        process.env.EXPO_PUBLIC_MIDTRANS_ENV ??
+        (variantName === "production" ? "production" : "sandbox"),
       router: {},
       eas: {
         projectId: "0757ac22-4f65-452c-a376-ffdd8b4e290e",

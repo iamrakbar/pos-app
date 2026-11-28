@@ -7,5 +7,6 @@ declare module "bun:test" {
     rejects: { toMatchObject(value: object): Promise<void> };
   };
   export function expect(value: unknown): Matchers;
+  export const mock: { module(name: string, factory: () => Record<string, unknown>): void };
   export function test(name: string, callback: () => void | Promise<void>): void;
 }

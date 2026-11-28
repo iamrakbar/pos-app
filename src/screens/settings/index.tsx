@@ -42,6 +42,13 @@ export default function SettingsScreen(): JSX.Element {
       label: t("settings.account"),
       description: t("settings.accountDescription"),
     },
+    {
+      id: "billing",
+      href: "/settings/billing",
+      icon: AppIcons.receipt,
+      label: t("billing.title"),
+      description: t("billing.description"),
+    },
   ];
   const storeItems: SettingsItem[] = [
     {

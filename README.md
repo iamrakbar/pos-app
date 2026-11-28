@@ -46,6 +46,10 @@ eas env:list --environment preview
 eas env:list --environment production
 ```
 
+Billing uses Midtrans Snap production for production builds and sandbox for
+development and preview builds. Set `EXPO_PUBLIC_MIDTRANS_ENV` to `production`
+or `sandbox` when the selected API uses a different Midtrans environment.
+
 ## Environment Variants
 
 The app supports three build variants:
