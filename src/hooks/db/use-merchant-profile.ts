@@ -1,5 +1,6 @@
 import {
   getMerchantProfile,
+  getMerchantProfileOptions,
   updateMerchantProfile,
   uploadMerchantCover,
   uploadMerchantLogo,
@@ -38,6 +39,16 @@ export function useMerchantProfile() {
   return query;
 }
 
+export function useMerchantProfileOptions() {
+  const merchantId = useAuth((state) => state.merchantId);
+  return useQuery({
+    queryKey: ["merchant-profile-options", merchantId],
+    queryFn: async () => (await getMerchantProfileOptions(merchantId!)).data,
+    enabled: !!merchantId,
+    staleTime: MERCHANT_PROFILE_STALE_TIME_MS,
+  });
+}
+
 export function useUpdateMerchantProfile() {
   const merchantId = useAuth((state) => state.merchantId);
   const queryClient = useQueryClient();
@@ -50,6 +61,7 @@ export function useUpdateMerchantProfile() {
     onSuccess: (profile) => {
       queryClient.setQueryData(merchantProfileKey(merchantId), profile);
       updateActiveMerchant({
+        name: profile.name,
         tax_is_enable: profile.tax_is_enable,
         tax_name: profile.tax_name,
         tax_value: profile.tax_value,

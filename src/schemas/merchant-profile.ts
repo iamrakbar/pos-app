@@ -20,6 +20,11 @@ export function createMerchantProfileSchema(t: Translate) {
         }),
       website: z.string().trim().max(255, t("validation.merchantWebsiteTooLong")),
       terms: z.string().trim().max(2000, t("validation.merchantTermsTooLong")),
+      cuisine_ids: z.array(z.string()).min(1, t("merchantProfile.selectionRequired")).optional(),
+      restaurant_type_ids: z
+        .array(z.string())
+        .min(1, t("merchantProfile.selectionRequired"))
+        .optional(),
       dine_in: z.boolean(),
       takeaway: z.boolean(),
       delivery: z.boolean(),

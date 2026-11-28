@@ -36,6 +36,10 @@ export default function SettingsLayout() {
       <Stack.Screen name="language" options={{ title: t("settings.language") }} />
       <Stack.Screen name="choose-merchant" options={{ title: t("accountAuth.chooseMerchant") }} />
       <Stack.Screen name="account" options={{ title: t("navigation.account") }} />
+      <Stack.Screen
+        name="merchant-profile-edit"
+        options={{ title: t("navigation.merchantProfile") }}
+      />
       <Stack.Screen name="merchant-profile" options={{ title: t("navigation.merchantProfile") }} />
       <Stack.Screen name="preferences" options={{ title: t("settings.appPreferences") }} />
       <Stack.Screen name="printers" options={{ headerShown: false }} />

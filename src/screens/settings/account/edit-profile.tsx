@@ -6,14 +6,13 @@ import { createAccountSchema, type AccountFormValues } from "@/schemas/account";
 import { useAuth } from "@/stores/use-auth";
 import { useTranslation } from "@/stores/use-locale";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigation, usePreventRemove } from "expo-router";
+import { usePreventRemove } from "expo-router";
 import React from "react";
 import { Controller, useForm, type Control, type FieldErrors } from "react-hook-form";
 import { Alert, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 export default function AccountScreen(): React.JSX.Element {
-  const navigation = useNavigation();
   const { locale, t } = useTranslation();
   const { toast } = useToast();
   const storedMerchants = useAuth((state) => state.merchants);
@@ -59,13 +58,16 @@ export default function AccountScreen(): React.JSX.Element {
       keepErrors: true,
     },
   });
-  usePreventRemove(isDirty && !updateProfile.isPending, ({ data }) => {
+  usePreventRemove(isDirty && !updateProfile.isPending, ({ repeat }) => {
     Alert.alert(t("accountHub.unsaved"), t("accountHub.discardDescription"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("accountHub.discard"),
         style: "destructive",
-        onPress: () => navigation.dispatch(data.action),
+        onPress: () => {
+          reset(profileFormValues);
+          repeat();
+        },
       },
     ]);
   });

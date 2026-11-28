@@ -13,6 +13,13 @@ export function getMerchantProfile(merchantId: string): Promise<MerchantProfileR
   return apiRequest<MerchantProfileResponse>(`/${merchantId}`);
 }
 
+export function getMerchantProfileOptions(merchantId: string) {
+  return apiRequest<{
+    success: boolean;
+    data: App.Data.Merchant.Profile.MerchantProfileOptionsData;
+  }>(`/${merchantId}/profile/options`);
+}
+
 export function updateMerchantProfile(
   merchantId: string,
   body: App.Requests.Merchant.Profile.UpdateMerchantProfileRequest
