@@ -899,9 +899,48 @@ function OrderPaymentDetails({
   return (
     <Surface className="w-full p-4 gap-3">
       <DetailRow label={t("orders.detail.method")} value={paymentName} />
-      {visiblePaymentDetailsRows.map((row) => (
-        <DetailRow key={row.label} label={row.label} value={row.value} />
-      ))}
+      {paymentExpired ? (
+        <View className="rounded-lg bg-secondary p-3" accessibilityLiveRegion="polite">
+          <Typography type="body-sm" weight="semibold" className="text-warning">
+            {t("payment.expired")}
+          </Typography>
+        </View>
+      ) : null}
+      {canRefreshPayment && target !== null ? (
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Typography
+            type="body-sm"
+            weight="semibold"
+            className="text-warning"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            {t("orders.detail.expiresIn")}
+          </Typography>
+          <Countdown
+            to={target}
+            variant="inline"
+            size="sm"
+            units={["hours", "minutes", "seconds"]}
+            onComplete={onPaymentExpire}
+            {...countdownLabel}
+          />
+        </View>
+      ) : null}
+      {visiblePaymentDetailsRows.length > 0 ? (
+        <View className="gap-4 rounded-xl bg-secondary p-4">
+          {visiblePaymentDetailsRows.map((row) => (
+            <View key={row.label} className="gap-1.5">
+              <Typography type="body-sm" muted>
+                {row.label}
+              </Typography>
+              <Typography selectable type="body" weight="semibold">
+                {row.value}
+              </Typography>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {showQrUrl ? (
         <Accordion hideSeparator className="rounded-lg bg-secondary px-3">
           <Accordion.Item value="qr-image-url">
@@ -926,30 +965,8 @@ function OrderPaymentDetails({
         hasQrImageUrl={hasQrImageUrl}
         foregroundColor={foregroundColor}
       />
-      {canRefreshPayment && target !== null ? (
-        <View className="flex-row items-center gap-1">
-          <Typography
-            type="body-sm"
-            weight="semibold"
-            className="text-warning"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            {t("orders.detail.expiresIn")}
-          </Typography>
-          <Countdown
-            to={target}
-            variant="inline"
-            size="sm"
-            units={["hours", "minutes", "seconds"]}
-            onComplete={onPaymentExpire}
-            {...countdownLabel}
-          />
-        </View>
-      ) : null}
       {canShowQr ? (
-        <Button variant="outline" onPress={onOpenQr}>
-          <AppIcon icon={AppIcons.qrCode} size={16} color={foregroundColor} />
+        <Button variant="primary" className="min-h-12" onPress={onOpenQr}>
           {t("orders.detail.showQris")}
         </Button>
       ) : null}
@@ -1149,6 +1166,7 @@ function getOrderPaymentColumnData(
     !isPaymentPaid && !isCashPayment && !!paymentExpiresAt && !effectivePaymentExpired;
 
   return {
+    showPaymentFirst: !isPaymentPaid && !effectivePaymentExpired && !isCashPayment,
     paymentStatusPresentation,
     paymentName,
     paymentQrUrl,
@@ -1168,11 +1186,13 @@ function getOrderPaymentColumnData(
 
 function OrderPaymentColumn({
   order,
+  isCompact,
   foregroundColor,
   isPrinting,
   onPrint,
 }: {
   order: App.Data.Merchant.Order.OrderData;
+  isCompact: boolean;
   foregroundColor: string;
   isPrinting: boolean;
   onPrint: () => void | Promise<void>;
@@ -1188,10 +1208,17 @@ function OrderPaymentColumn({
 
   return (
     <>
-      <View className="gap-4">
+      <View className="gap-5">
+        {!paymentData.showPaymentFirst ? (
+          <OrderItemsPanel order={order} isCompact={isCompact} />
+        ) : null}
         <View className="gap-2">
-          <View className="flex-row items-center justify-between gap-3">
-            <SectionTitle>{t("orders.detail.payment")}</SectionTitle>
+          <View className="flex-row flex-wrap items-center justify-between gap-3">
+            <SectionTitle>
+              {paymentData.showPaymentFirst
+                ? t("orders.detail.paymentInstructions")
+                : t("orders.detail.payment")}
+            </SectionTitle>
             <Chip
               variant={statusChipVariant(paymentData.paymentStatusPresentation.color)}
               size="sm"
@@ -1213,6 +1240,10 @@ function OrderPaymentColumn({
             }}
           />
         </View>
+
+        {paymentData.showPaymentFirst ? (
+          <OrderItemsPanel order={order} isCompact={isCompact} />
+        ) : null}
 
         {order.order_type === "delivery" && order.orderable ? (
           <DeliveryPanel orderable={order.orderable} />
@@ -1328,9 +1359,9 @@ function OrderDetailContent({ order }: { order: App.Data.Merchant.Order.OrderDat
             />
 
             <View className="gap-5">
-              <OrderItemsPanel order={order} isCompact={isCompact} />
               <OrderPaymentColumn
                 order={order}
+                isCompact={isCompact}
                 foregroundColor={themeColorForeground}
                 isPrinting={isPrinting}
                 onPrint={() => {

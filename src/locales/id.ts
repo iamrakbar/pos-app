@@ -1499,6 +1499,9 @@ export const id: TranslationSchema = {
     check: "Periksa",
   },
   notifications: {
+    deviceTitle: "Di perangkat ini",
+    enabledDescription: "Pemberitahuan pesanan dan aplikasi diizinkan di perangkat ini.",
+    diagnosticsTitle: "Alat pengembang",
     title: "Notifikasi",
     description: "Terima pemberitahuan pesanan dan aplikasi tepat waktu di perangkat ini.",
     permissionTitle: "Izin notifikasi",

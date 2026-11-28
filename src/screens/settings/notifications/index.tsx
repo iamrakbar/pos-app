@@ -1,4 +1,4 @@
-import { Alert, Button, Typography, useToast, Card, Chip } from "panelui-native";
+import { Accordion, Badge, Button, Card, Skeleton, Typography, useToast } from "panelui-native";
 import { useCSSVariable } from "uniwind";
 import AppIcon from "@/components/common/app-icon";
 import { AppIcons } from "@/components/common/app-icons";
@@ -36,20 +36,8 @@ async function sendTestNotification(
 export default function NotificationsSettingsScreen(): React.JSX.Element {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const [accentColor] = useCSSVariable(["--color-primary"]) as [string];
   const permission = useNotificationPermission();
   const isProduction = Constants.expoConfig?.extra?.buildVariant === "production";
-  const [isSendingTest, setIsSendingTest] = React.useState(false);
-  const [pushToken, setPushToken] = React.useState<string | null>(null);
-  const [isGettingToken, setIsGettingToken] = React.useState(false);
-
-  const statusLabel = t(`notifications.permission.${permission.status}`);
-  const statusColor =
-    permission.status === "granted"
-      ? "success"
-      : permission.status === "denied"
-        ? "danger"
-        : "default";
 
   const handleRequest = async () => {
     try {
@@ -73,11 +61,6 @@ export default function NotificationsSettingsScreen(): React.JSX.Element {
     }
   };
 
-  const handleSendTest = async () => {
-    setIsSendingTest(true);
-    await sendTestNotification(t, toast).finally(() => setIsSendingTest(false));
-  };
-
   const handleOpenSettings = async () => {
     try {
       await Linking.openSettings();
@@ -90,194 +73,188 @@ export default function NotificationsSettingsScreen(): React.JSX.Element {
     }
   };
 
-  const handleGetToken = async () => {
-    setIsGettingToken(true);
-    try {
-      setPushToken(await getDevicePushToken());
-      toast.show({ variant: "success", label: t("notifications.tokenReady") });
-    } catch (error) {
-      toast.show({
-        variant: "destructive",
-        label: t("notifications.tokenFailed"),
-        description: error instanceof Error ? error.message : undefined,
-      });
-    }
-    setIsGettingToken(false);
-  };
-
   return (
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="px-4 py-6 pb-10 md:px-6"
     >
-      <View className="mx-auto w-full max-w-3xl gap-5">
-        <NotificationsCard
+      <View className="mx-auto w-full max-w-3xl gap-6">
+        <NotificationPermissionCard
           permission={permission}
-          isProduction={isProduction}
-          isSendingTest={isSendingTest}
-          isGettingToken={isGettingToken}
-          pushToken={pushToken}
-          statusLabel={statusLabel}
-          statusColor={statusColor}
-          accentColor={accentColor}
           onRequest={handleRequest}
           onOpenSettings={handleOpenSettings}
-          onSendTest={handleSendTest}
-          onGetToken={handleGetToken}
         />
-
-        <Typography type="body-xs" muted className="px-1">
-          {t("notifications.localOnlyNotice")}
-        </Typography>
+        {!isProduction && !permission.isLoading && permission.status === "granted" && (
+          <NotificationDiagnostics />
+        )}
       </View>
     </ScrollView>
   );
 }
 
-function NotificationsCard({
+function NotificationPermissionCard({
   permission,
-  isProduction,
-  isSendingTest,
-  isGettingToken,
-  pushToken,
-  statusLabel,
-  statusColor,
-  accentColor,
   onRequest,
   onOpenSettings,
-  onSendTest,
-  onGetToken,
 }: {
   permission: ReturnType<typeof useNotificationPermission>;
-  isProduction: boolean;
-  isSendingTest: boolean;
-  isGettingToken: boolean;
-  pushToken: string | null;
-  statusLabel: string;
-  statusColor: "success" | "danger" | "default";
-  accentColor: string;
   onRequest: () => void;
   onOpenSettings: () => void;
-  onSendTest: () => void;
-  onGetToken: () => void;
-}): React.JSX.Element {
+}) {
   const { t } = useTranslation();
+  const iconColor = useCSSVariable("--color-muted-foreground") as string;
 
   return (
-    <Card className="p-4">
-      <Card.Content className="gap-4 p-5">
-        <View className="flex-row items-center justify-between gap-3">
-          <View className="flex-1 flex-row items-center gap-3">
-            <View className="size-10 items-center justify-center rounded-xl bg-secondary">
-              <AppIcon icon={AppIcons.notifications} size={20} color={accentColor} />
-            </View>
-            <View className="flex-1 gap-1">
-              <Card.Title>{t("notifications.title")}</Card.Title>
-              {permission.status !== "granted" ? (
-                <Card.Description>{t("notifications.description")}</Card.Description>
-              ) : null}
-            </View>
+    <Card>
+      <Card.Header>
+        <View className="flex-row items-center gap-3">
+          <View className="size-10 items-center justify-center rounded-xl bg-secondary">
+            <AppIcon icon={AppIcons.notifications} size={22} color={iconColor} />
           </View>
-          <Chip size="sm" variant={statusColor === "danger" ? "destructive" : statusColor}>
-            <Chip.Label>
-              {permission.isLoading ? t("notifications.loading") : statusLabel}
-            </Chip.Label>
-          </Chip>
+          <View className="flex-1 gap-2">
+            <Card.Title>{t("notifications.deviceTitle")}</Card.Title>
+            {permission.isLoading ? (
+              <Skeleton className="h-5 w-24" label={t("notifications.loading")} />
+            ) : (
+              <Badge
+                className="self-start"
+                size="sm"
+                variant={
+                  permission.status === "granted"
+                    ? "success"
+                    : permission.status === "denied"
+                      ? "warning"
+                      : "secondary"
+                }
+              >
+                {t(`notifications.permission.${permission.status}`)}
+              </Badge>
+            )}
+          </View>
         </View>
-
-        {permission.status !== "granted" ? (
-          <Alert variant={permission.status === "denied" ? "warning" : "info"}>
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>{t("notifications.permissionTitle")}</Alert.Title>
-              <Alert.Description>
-                {t(`notifications.descriptionByStatus.${permission.status}`)}
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
-        ) : null}
-
-        <NotificationActions
-          permission={permission}
-          isProduction={isProduction}
-          isSendingTest={isSendingTest}
-          isGettingToken={isGettingToken}
-          onRequest={onRequest}
-          onOpenSettings={onOpenSettings}
-          onSendTest={onSendTest}
-          onGetToken={onGetToken}
-        />
-
-        {pushToken ? (
-          <View className="rounded-2xl bg-surface-secondary p-3">
-            <Typography type="body-xs" weight="semibold">
-              {t("notifications.tokenLabel")}
-            </Typography>
-            <Typography selectable type="body-xs" muted className="mt-1">
-              {pushToken}
-            </Typography>
+      </Card.Header>
+      <Card.Content>
+        {permission.isLoading ? (
+          <View className="gap-2">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
           </View>
-        ) : null}
+        ) : (
+          <Typography type="body-sm" muted accessibilityLiveRegion="polite">
+            {permission.status === "granted"
+              ? t("notifications.enabledDescription")
+              : t(`notifications.descriptionByStatus.${permission.status}`)}
+          </Typography>
+        )}
       </Card.Content>
+      <NotificationPermissionAction
+        permission={permission}
+        onRequest={onRequest}
+        onOpenSettings={onOpenSettings}
+      />
     </Card>
   );
 }
 
-function NotificationActions({
+function NotificationPermissionAction({
   permission,
-  isProduction,
-  isSendingTest,
-  isGettingToken,
   onRequest,
   onOpenSettings,
-  onSendTest,
-  onGetToken,
 }: {
   permission: ReturnType<typeof useNotificationPermission>;
-  isProduction: boolean;
-  isSendingTest: boolean;
-  isGettingToken: boolean;
   onRequest: () => void;
   onOpenSettings: () => void;
-  onSendTest: () => void;
-  onGetToken: () => void;
-}): React.JSX.Element {
+}) {
   const { t } = useTranslation();
+  const canRequest =
+    permission.status === "undetermined" ||
+    (permission.status === "denied" && permission.canAskAgain);
+  const canOpenSettings =
+    permission.status === "granted" || (permission.status === "denied" && !permission.canAskAgain);
+
+  if (permission.isLoading || (!canRequest && !canOpenSettings)) return null;
+  return (
+    <Card.Footer variant="panel">
+      <Button
+        className="w-full"
+        variant={canRequest ? "primary" : "outline"}
+        loading={permission.isRequesting}
+        disabled={permission.isRequesting}
+        onPress={canRequest ? onRequest : onOpenSettings}
+      >
+        {canRequest ? t("notifications.allow") : t("notifications.manageSettings")}
+      </Button>
+    </Card.Footer>
+  );
+}
+
+function NotificationDiagnostics() {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const [isSendingTest, setIsSendingTest] = React.useState(false);
+  const [pushToken, setPushToken] = React.useState<string | null>(null);
+  const [isGettingToken, setIsGettingToken] = React.useState(false);
+
+  const handleSendTest = async () => {
+    setIsSendingTest(true);
+    await sendTestNotification(t, toast).finally(() => setIsSendingTest(false));
+  };
+  const handleGetToken = async () => {
+    setIsGettingToken(true);
+    await getDevicePushToken()
+      .then((token) => {
+        setPushToken(token);
+        toast.show({ variant: "success", label: t("notifications.tokenReady") });
+      })
+      .catch((error: unknown) => {
+        toast.show({
+          variant: "destructive",
+          label: t("notifications.tokenFailed"),
+          description: error instanceof Error ? error.message : undefined,
+        });
+      })
+      .finally(() => setIsGettingToken(false));
+  };
 
   return (
-    <View className="gap-3 pt-1">
-      {permission.status === "undetermined" ||
-      (permission.status === "denied" && permission.canAskAgain) ? (
-        <Button
-          className="w-full"
-          disabled={permission.isLoading || permission.isRequesting}
-          onPress={onRequest}
-        >
-          {permission.isRequesting ? t("notifications.requesting") : t("notifications.allow")}
-        </Button>
-      ) : null}
-
-      {permission.status === "denied" && !permission.canAskAgain ? (
-        <Button className="w-full" onPress={onOpenSettings}>
-          {t("notifications.openSettings")}
-        </Button>
-      ) : null}
-
-      {permission.status === "granted" && !isProduction ? (
-        <>
-          <Button className="w-full" disabled={isSendingTest} onPress={onSendTest}>
-            {isSendingTest ? t("notifications.sendingTest") : t("notifications.sendTest")}
-          </Button>
+    <Accordion variant="bordered" keepMounted>
+      <Accordion.Item value="diagnostics">
+        <Accordion.Trigger>
+          <Accordion.Title>{t("notifications.diagnosticsTitle")}</Accordion.Title>
+          <Accordion.Indicator />
+        </Accordion.Trigger>
+        <Accordion.Content className="gap-4">
           <Button
             variant="outline"
-            className="w-full"
-            disabled={isGettingToken}
-            onPress={onGetToken}
+            loading={isSendingTest}
+            disabled={isSendingTest}
+            onPress={handleSendTest}
           >
-            {isGettingToken ? t("notifications.gettingToken") : t("notifications.getToken")}
+            {t("notifications.sendTest")}
           </Button>
-        </>
-      ) : null}
-    </View>
+          <Button
+            variant="ghost"
+            loading={isGettingToken}
+            disabled={isGettingToken}
+            onPress={handleGetToken}
+          >
+            {t("notifications.getToken")}
+          </Button>
+          {pushToken && (
+            <View className="gap-2 rounded-xl bg-surface-secondary p-3">
+              <Typography type="body-xs" weight="semibold">
+                {t("notifications.tokenLabel")}
+              </Typography>
+              <Typography selectable type="body-xs" muted>
+                {pushToken}
+              </Typography>
+            </View>
+          )}
+          <Typography type="body-xs" muted>
+            {t("notifications.localOnlyNotice")}
+          </Typography>
+        </Accordion.Content>
+      </Accordion.Item>
+    </Accordion>
   );
 }

@@ -1494,6 +1494,9 @@ export const en = {
     check: "Check",
   },
   notifications: {
+    deviceTitle: "On this device",
+    enabledDescription: "Order and application alerts are allowed on this device.",
+    diagnosticsTitle: "Developer tools",
     title: "Notifications",
     description: "Receive timely order and application alerts on this device.",
     permissionTitle: "Notification permission",
