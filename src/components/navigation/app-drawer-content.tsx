@@ -1,3 +1,6 @@
+import SignOutButton from "@/components/common/sign-out-button";
+import { router } from "expo-router";
+import { signOut } from "@/services/auth";
 import ConfirmationDialog from "@/components/common/confirmation-dialog";
 import { Surface, Typography, Button, ScrollFade, Avatar, Popover, cn } from "panelui-native";
 import { useCSSVariable } from "uniwind";
@@ -61,20 +64,20 @@ export default function AppDrawerContent({
     themeColorAccentForeground,
     themeColorMuted,
     themeColorAccentSoftForeground,
-    themeColorDanger,
   ] = useCSSVariable([
     "--color-primary",
     "--color-primary-foreground",
     "--color-muted-foreground",
     "--color-secondary-foreground",
-    "--color-destructive",
-  ]) as [string, string, string, string, string];
+  ]) as [string, string, string, string];
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const { data: user } = useAccountProfile();
   const { data: merchantProfile } = useMerchantProfile();
-  const logout = useAuth((s) => s.logout);
+  const logout = () => {
+    void signOut();
+  };
   const activeMerchant = useAuth((s) => s.activeMerchant);
   const kdsEnabled = hasMerchantFeature(
     merchantProfile?.features ?? activeMerchant?.features,
@@ -230,7 +233,7 @@ export default function AppDrawerContent({
               onPress={() => {
                 setIsProfileOpen(false);
                 navigation.closeDrawer();
-                navigation.navigate("settings", { screen: "account" });
+                router.push("/settings/account");
               }}
               className="w-full flex-row items-center justify-between"
             >
@@ -260,19 +263,19 @@ export default function AppDrawerContent({
                 );
               })}
             </View>
-            <Button
-              variant="destructive"
+            <SignOutButton
+              showIcon
               onPress={() => {
                 setIsProfileOpen(false);
                 setIsLogoutOpen(true);
               }}
             >
-              <AppIcon icon={AppIcons.logout} size={18} color={themeColorDanger} />
               {t("settings.logout")}
-            </Button>
+            </SignOutButton>
           </Popover.Content>
         </Popover>
         <ConfirmationDialog
+          confirmIntent="signOut"
           open={isLogoutOpen}
           onOpenChange={setIsLogoutOpen}
           title={t("logout.title")}

@@ -73,12 +73,38 @@ declare namespace App.Requests.Merchant.Area {
     };
 }
 declare namespace App.Requests.Merchant.Auth {
+    export type ChangeEmailRequest = {
+        email: string;
+        current_password: string;
+    };
+    export type ChangePasswordRequest = {
+        current_password: string;
+        password: string;
+        password_confirmation: string;
+    };
+    export type ForgotPasswordRequest = {
+        email: string;
+    };
     export type LoginRequest = {
         email: string;
         password: string;
     };
+    export type LogoutRequest = {
+        device_token_id?: string;
+    };
+    export type RequestAccountDeletionRequest = {
+        current_password: string;
+    };
+    export type ResetPasswordRequest = {
+        email: string;
+        token: string;
+        password: string;
+        password_confirmation: string;
+    };
     export type UpdateProfileRequest = {
         name?: string;
+        phone?: string | null;
+        locale?: "id" | "en";
     };
 }
 declare namespace App.Requests.Merchant.Cancellation {

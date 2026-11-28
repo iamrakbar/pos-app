@@ -1,8 +1,9 @@
+import type AppIcon from "@/components/common/app-icon";
+import SignOutButton from "@/components/common/sign-out-button";
 import NavigationFrameRow from "@/components/common/navigation-frame-row";
 import ConfirmationDialog from "@/components/common/confirmation-dialog";
-import { Typography, Button, Frame } from "panelui-native";
+import { Typography, Frame } from "panelui-native";
 import { useCSSVariable } from "uniwind";
-import AppIcon from "@/components/common/app-icon";
 import { AppIcons } from "@/components/common/app-icons";
 import { useRouter } from "expo-router";
 import type { JSX } from "react";
@@ -24,10 +25,7 @@ type SettingsItem = {
 export default function SettingsScreen(): JSX.Element {
   const router = useRouter();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
-  const [themeColorMuted, themeColorDestructiveForeground] = useCSSVariable([
-    "--color-muted-foreground",
-    "--color-destructive-solid-foreground",
-  ]) as [string, string];
+  const themeColorMuted = useCSSVariable("--color-muted-foreground") as string;
   const logout = useAuth((s) => s.logout);
   const activeMerchant = useAuth((s) => s.activeMerchant);
   const { data: merchantProfile } = useMerchantProfile();
@@ -160,13 +158,13 @@ export default function SettingsScreen(): JSX.Element {
             ))}
           </View>
 
-          <Button variant="destructive" onPress={() => setIsLogoutOpen(true)} className="w-full">
-            <AppIcon icon={AppIcons.logout} size={18} color={themeColorDestructiveForeground} />
+          <SignOutButton showIcon onPress={() => setIsLogoutOpen(true)} className="w-full">
             {t("settings.logout")}
-          </Button>
+          </SignOutButton>
         </View>
       </ScrollView>
       <ConfirmationDialog
+        confirmIntent="signOut"
         open={isLogoutOpen}
         onOpenChange={setIsLogoutOpen}
         title={t("logout.title")}

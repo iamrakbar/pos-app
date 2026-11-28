@@ -8,6 +8,8 @@ export function createAccountSchema(t: Translate) {
       .trim()
       .min(1, t("validation.nameRequired"))
       .max(255, t("validation.nameTooLong")),
+    phone: z.string(),
+    locale: z.enum(["en", "id"]),
     email: z.string(),
     role: z.string(),
     roleLabel: z.string(),

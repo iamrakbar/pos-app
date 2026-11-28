@@ -1,3 +1,4 @@
+import SignOutButton from "@/components/common/sign-out-button";
 import { useTranslation } from "@/stores/use-locale";
 import { Button, Dialog } from "panelui-native";
 
@@ -9,6 +10,7 @@ type ConfirmationDialogProps = {
   confirmLabel: string;
   onConfirm: () => void;
   disabled?: boolean;
+  confirmIntent?: "destructive" | "signOut";
 };
 
 export function ConfirmationDialogContent({
@@ -17,6 +19,7 @@ export function ConfirmationDialogContent({
   confirmLabel,
   onConfirm,
   disabled,
+  confirmIntent = "destructive",
 }: Omit<ConfirmationDialogProps, "open" | "onOpenChange">) {
   const { t } = useTranslation();
   return (
@@ -29,9 +32,15 @@ export function ConfirmationDialogContent({
             {t("common.cancel")}
           </Button>
         </Dialog.Close>
-        <Button variant="destructive" size="sm" disabled={disabled} onPress={onConfirm}>
-          {confirmLabel}
-        </Button>
+        {confirmIntent === "signOut" ? (
+          <SignOutButton size="sm" disabled={disabled} onPress={onConfirm}>
+            {confirmLabel}
+          </SignOutButton>
+        ) : (
+          <Button variant="destructive" size="sm" disabled={disabled} onPress={onConfirm}>
+            {confirmLabel}
+          </Button>
+        )}
       </Dialog.Footer>
     </Dialog.Content>
   );

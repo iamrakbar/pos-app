@@ -53,7 +53,12 @@ access_token: string;
 token_type: string;
 expires_in: number;
 user: App.Data.Merchant.Auth.MerchantUserProfileData;
-merchants: App.Data.Merchant.Auth.MerchantAuthSummaryData[];
+merchants: Array<App.Data.Merchant.Auth.MerchantAuthSummaryData>;
+};
+export type MerchantAccountDeletionData = {
+blocking_merchants: { id: string; name: string }[];
+requested_at: string | null;
+web_url: string;
 };
 export type MerchantAuthSummaryData = {
 id: string;
@@ -67,14 +72,22 @@ tax_is_enable: boolean;
 tax_name: string | null;
 tax_value: number | null;
 charge_app_payment_fee_to_customer: boolean;
-features: ('dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe')[];
+features: Array<'dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe'>;
 readiness: App.Data.Merchant.Auth.MerchantReadinessSummaryData;
 };
 export type MerchantReadinessSummaryData = {
 ready: boolean;
 accepting_orders: boolean;
 progress: { completed: number; total: number; percentage: number };
-issue_keys: string[];
+issue_keys: Array<string>;
+};
+export type MerchantSessionData = {
+id: string;
+user_agent: string | null;
+is_current: boolean;
+created_at: string;
+last_seen_at: string;
+expires_at: string;
 };
 export type MerchantSummaryData = {
 id: string;
@@ -88,12 +101,15 @@ tax_is_enable: boolean;
 tax_name: string | null;
 tax_value: number | null;
 charge_app_payment_fee_to_customer: boolean;
-features: ('dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe')[];
+features: Array<'dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe'>;
 };
 export type MerchantUserProfileData = {
 id: string;
 name: string;
 email: string;
+email_verified: boolean;
+phone: string | null;
+locale: string;
 role: string;
 role_label: string;
 };

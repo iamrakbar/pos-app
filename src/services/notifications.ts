@@ -1,3 +1,4 @@
+import { useAuth } from "@/stores/use-auth";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
@@ -112,6 +113,7 @@ export async function registerDevicePushTokenValue(deviceToken: { data: string }
     throw new Error("Push tokens are not available on web.");
   }
 
+  const sessionVersion = useAuth.getState().sessionVersion;
   const platform = Platform.OS === "ios" ? "ios" : "android";
   const response = await registerDeviceToken({
     token: deviceToken.data,
@@ -119,6 +121,9 @@ export async function registerDevicePushTokenValue(deviceToken: { data: string }
     app_version: Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? null,
   });
 
+  if (useAuth.getState().sessionVersion === sessionVersion && useAuth.getState().token) {
+    useAuth.setState({ deviceTokenId: response.data.id });
+  }
   return response.data.id;
 }
 

@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import { login as loginRequest } from "@/api/endpoints/auth";
 import { accountProfileKey } from "@/hooks/db/use-account-profile";
 import { useAuth } from "@/stores/use-auth";
@@ -10,11 +9,10 @@ export function useLogin() {
 
   return useMutation({
     mutationFn: (values: LoginFormValues) => loginRequest(values),
-    onSuccess: (payload) => {
+    onSuccess: async (payload) => {
       queryClient.clear();
-      useAuth.getState().login(payload.data);
+      if (!(await useAuth.getState().login(payload.data))) return;
       queryClient.setQueryData(accountProfileKey, payload.data.user);
-      router.replace("/(app)");
     },
   });
 }

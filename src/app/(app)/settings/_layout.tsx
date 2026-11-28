@@ -31,6 +31,10 @@ export default function SettingsLayout() {
           headerLeft: () => <DrawerMenuButton />,
         }}
       />
+      <Stack.Screen name="security" options={{ title: t("accountAuth.security") }} />
+      <Stack.Screen name="edit-profile" options={{ title: t("accountHub.editProfile") }} />
+      <Stack.Screen name="language" options={{ title: t("settings.language") }} />
+      <Stack.Screen name="choose-merchant" options={{ title: t("accountAuth.chooseMerchant") }} />
       <Stack.Screen name="account" options={{ title: t("navigation.account") }} />
       <Stack.Screen name="merchant-profile" options={{ title: t("navigation.merchantProfile") }} />
       <Stack.Screen name="preferences" options={{ title: t("settings.appPreferences") }} />

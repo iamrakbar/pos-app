@@ -42,17 +42,28 @@ function getOrderNotificationData(notification: Notifications.Notification) {
 export default function NotificationManager(): null {
   const merchantId = useAuth((state) => state.merchantId);
   const token = useAuth((state) => state.token);
+  const sessionVersion = useAuth((state) => state.sessionVersion);
+  const validated = useAuth((state) => state.validated);
   const hasHydrated = useAuth((state) => state.hasHydrated);
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const rootNavigationState = useRootNavigationState();
 
   React.useEffect(() => {
+    remotelyNotifiedOrderIds.clear();
+    if (!useAuth.getState().token && Platform.OS !== "web") {
+      void Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+      void Notifications.dismissAllNotificationsAsync().catch(() => undefined);
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+    }
+  }, [sessionVersion]);
+
+  React.useEffect(() => {
     void configureNotifications().catch(() => undefined);
   }, []);
 
   React.useEffect(() => {
-    if (Platform.OS === "web" || !hasHydrated || !merchantId || !token) return;
+    if (Platform.OS === "web" || !hasHydrated || !validated || !useAuth.getState().token) return;
 
     let stopped = false;
     let lastRegisteredToken: string | null = null;
@@ -60,14 +71,19 @@ export default function NotificationManager(): null {
     let inFlightRegistration: Promise<void> | null = null;
 
     const registerPushToken = (deviceToken: { data: string }) => {
-      if (stopped || deviceToken.data === lastRegisteredToken) return Promise.resolve();
+      if (
+        stopped ||
+        useAuth.getState().sessionVersion !== sessionVersion ||
+        deviceToken.data === lastRegisteredToken
+      )
+        return Promise.resolve();
       if (deviceToken.data === inFlightToken && inFlightRegistration) return inFlightRegistration;
 
       inFlightToken = deviceToken.data;
       inFlightRegistration = registerDevicePushTokenValue(deviceToken)
-        .then((registrationId) => {
+        .then(() => {
+          if (stopped || useAuth.getState().sessionVersion !== sessionVersion) return;
           lastRegisteredToken = deviceToken.data;
-          if (__DEV__) console.info("Device push token registered", registrationId);
         })
         .catch(() => {
           // Registration is retried on app resume or the next token rotation.
@@ -107,10 +123,10 @@ export default function NotificationManager(): null {
       tokenSubscription.remove();
       appStateSubscription.remove();
     };
-  }, [hasHydrated, merchantId, token]);
+  }, [hasHydrated, validated, sessionVersion]);
 
   React.useEffect(() => {
-    if (Platform.OS === "web" || !merchantId || !token) return;
+    if (Platform.OS === "web" || !validated || !merchantId || !token) return;
 
     let stopped = false;
     let initialized = false;
@@ -137,6 +153,12 @@ export default function NotificationManager(): null {
           queryClient.invalidateQueries({ queryKey: ["orders", merchantId] }),
           queryClient.invalidateQueries({ queryKey: ["dashboard", merchantId] }),
         ]);
+        if (
+          stopped ||
+          useAuth.getState().sessionVersion !== sessionVersion ||
+          useAuth.getState().merchantId !== merchantId
+        )
+          return;
         await Promise.all(
           newOrders
             .slice(0, 3)
@@ -164,14 +186,22 @@ export default function NotificationManager(): null {
       clearInterval(interval);
       appStateSubscription.remove();
     };
-  }, [merchantId, queryClient, t, token]);
+  }, [merchantId, queryClient, t, token, validated, sessionVersion]);
 
   React.useEffect(() => {
-    if (Platform.OS === "web" || !rootNavigationState?.key) return;
+    if (Platform.OS === "web" || !rootNavigationState?.key || !validated || !merchantId || !token)
+      return;
+    let stopped = false;
 
     const refreshForOrder = (notification: Notifications.Notification) => {
       const data = getOrderNotificationData(notification);
-      if (!data || (data.merchantId && data.merchantId !== merchantId)) return;
+      if (
+        stopped ||
+        useAuth.getState().sessionVersion !== sessionVersion ||
+        !data ||
+        (data.merchantId && data.merchantId !== merchantId)
+      )
+        return;
 
       remotelyNotifiedOrderIds.add(data.orderId);
       void Promise.all([
@@ -183,9 +213,15 @@ export default function NotificationManager(): null {
 
     const openOrder = (response: Notifications.NotificationResponse) => {
       const data = getOrderNotificationData(response.notification);
-      if (data && (!data.merchantId || data.merchantId === merchantId)) {
+      if (
+        !stopped &&
+        useAuth.getState().sessionVersion === sessionVersion &&
+        data &&
+        (!data.merchantId || data.merchantId === merchantId)
+      ) {
         remotelyNotifiedOrderIds.add(data.orderId);
         void queryClient.invalidateQueries({ queryKey: ["order", merchantId, data.orderId] });
+        void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
         router.push(`/orders/${data.orderId}` as never);
       }
     };
@@ -196,10 +232,11 @@ export default function NotificationManager(): null {
       if (response) openOrder(response);
     });
     return () => {
+      stopped = true;
       receivedSubscription.remove();
       subscription.remove();
     };
-  }, [merchantId, queryClient, rootNavigationState?.key]);
+  }, [merchantId, queryClient, rootNavigationState?.key, validated, token, sessionVersion]);
 
   return null;
 }

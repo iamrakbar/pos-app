@@ -1,3 +1,4 @@
+import { AuthLifecycleContext, useAuthLifecycle } from "@/hooks/use-auth-lifecycle";
 import { Stack } from "expo-router";
 import { ObserveRoot, useObserve } from "expo-observe";
 import * as SplashScreen from "expo-splash-screen";
@@ -5,7 +6,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 
 import { PanelUIProvider, Typography } from "panelui-native";
-import { useEffect, type JSX } from "react";
+import { type JSX } from "react";
 import { Platform, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -35,6 +36,8 @@ const queryClient = new QueryClient({
   },
 });
 
+setQueryClientRef(queryClient);
+
 function RootLayout(): JSX.Element {
   const token = useAuth((s) => s.token);
   const isOffline = useNetworkStore((state) => state.isOffline);
@@ -44,6 +47,10 @@ function RootLayout(): JSX.Element {
   const { theme } = useUniwind();
   const isDarkMode = theme === "dark";
   const session = !!token;
+  const validated = useAuth((s) => s.validated);
+  const merchantId = useAuth((s) => s.merchantId);
+  const lifecycle = useAuthLifecycle(queryClient);
+  const needsGate = session && (!validated || !merchantId);
   const isAppReady = hasHydrated;
   const { markInteractive } = useObserve();
 
@@ -53,10 +60,6 @@ function RootLayout(): JSX.Element {
       markInteractive();
     }
   };
-
-  useEffect(() => {
-    setQueryClientRef(queryClient);
-  }, []);
 
   if (__DEV__ && session && process.env.EXPO_PUBLIC_PANELUI_SPIKE === "1") {
     return (
@@ -81,18 +84,23 @@ function RootLayout(): JSX.Element {
           <ErrorBoundary>
             {isAppReady && (
               <View className="flex-1" onLayout={handleAppLayout}>
-                <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Protected guard={session}>
-                    <Stack.Screen name="(app)" />
-                  </Stack.Protected>
-                  <Stack.Protected guard={!session}>
-                    <Stack.Screen name="(auth)" />
-                  </Stack.Protected>
-                  <Stack.Protected guard={__DEV__ && session}>
-                    <Stack.Screen name="panelui-integration" />
-                  </Stack.Protected>
-                </Stack>
-                {session ? <POSAddOnSheet /> : null}
+                <AuthLifecycleContext.Provider value={lifecycle}>
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Protected guard={session && !needsGate}>
+                      <Stack.Screen name="(app)" />
+                    </Stack.Protected>
+                    <Stack.Protected guard={needsGate}>
+                      <Stack.Screen name="merchant-picker" />
+                    </Stack.Protected>
+                    <Stack.Protected guard={!session}>
+                      <Stack.Screen name="(auth)" />
+                    </Stack.Protected>
+                    <Stack.Protected guard={__DEV__ && session}>
+                      <Stack.Screen name="panelui-integration" />
+                    </Stack.Protected>
+                  </Stack>
+                </AuthLifecycleContext.Provider>
+                {session && !needsGate ? <POSAddOnSheet /> : null}
                 <NotificationManager />
               </View>
             )}

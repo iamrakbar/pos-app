@@ -1,106 +1,193 @@
-// src/stores/useAuth.ts
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
-import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { resetCurrentOrder } from '@/stores/reset-current-order';
+import { defaultMerchant } from "@/utils/default-merchant";
+import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { useReceiptStore } from "@/stores/use-receipt-store";
+import { resetCurrentOrder } from "@/stores/reset-current-order";
+import { useParkedOrdersStore } from "@/stores/use-parked-orders-store";
+import { useDiscountProductDraft } from "@/stores/use-discount-product-draft-store";
+import { usePOSStore } from "@/stores/use-pos-store";
+import type { AuthProfile, AuthToken, MerchantUser } from "@/api/auth-contracts";
 
+type Merchant = App.Data.Merchant.Auth.MerchantSummaryData;
 type AuthState = {
   token: string | null;
-  refreshToken: string | null;
+  expiresAt: number | null;
+  user: MerchantUser | null;
   merchantId: string | null;
-  merchants: App.Data.Merchant.Auth.MerchantSummaryData[];
-  activeMerchant: App.Data.Merchant.Auth.MerchantSummaryData | null;
+  merchants: Merchant[];
+  activeMerchant: Merchant | null;
+  deviceTokenId: string | null;
+  sessionVersion: number;
+  validated: boolean;
+  logoutUnconfirmed: boolean;
   hasHydrated: boolean;
-  setHasHydrated: (hasHydrated: boolean) => void;
-  setToken: (token: string | null) => void;
-  login: (payload: App.Data.Merchant.Auth.AuthTokenData) => void;
+  setHasHydrated: (value: boolean) => void;
+  login: (payload: AuthToken) => Promise<boolean>;
+  rotate: (payload: AuthToken, version: number, previousToken: string) => Promise<boolean>;
+  applyProfile: (payload: AuthProfile) => void;
+  selectMerchant: (id: string | null) => void;
   logout: () => void;
-  updateActiveMerchant: (patch: Partial<App.Data.Merchant.Auth.MerchantSummaryData>) => void;
+  updateActiveMerchant: (patch: Partial<Merchant>) => void;
 };
 
-// Store reference to queryClient for cache invalidation
 let queryClientRef: { clear: () => void } | null = null;
-
 export function setQueryClientRef(client: { clear: () => void }) {
   queryClientRef = client;
 }
 
-// Web: sessionStorage (cleared on tab close, JS-readable but not persistent)
-// Native: expo-secure-store (hardware-backed encrypted storage)
+function clearAccountData() {
+  queryClientRef?.clear();
+  resetCurrentOrder();
+  useReceiptStore.getState().resetSettings();
+  usePOSStore.setState({ searchQuery: "", categoryId: null });
+  useParkedOrdersStore.setState({ drafts: [] });
+  useDiscountProductDraft.getState().clear();
+}
+
+// Serialize writes so a slow rotation cannot overwrite a later sign-out/account switch.
+let persistence: Promise<void> = Promise.resolve();
 const platformStorage = {
-  getItem: (name: string): string | null | Promise<string | null> =>
-    Platform.OS === 'web'
-      ? sessionStorage.getItem(name)
-      : SecureStore.getItemAsync(name),
-  setItem: (name: string, value: string): void | Promise<void> =>
-    Platform.OS === 'web'
-      ? sessionStorage.setItem(name, value)
-      : SecureStore.setItemAsync(name, value),
-  removeItem: (name: string): void | Promise<void> =>
-    Platform.OS === 'web'
-      ? sessionStorage.removeItem(name)
-      : SecureStore.deleteItemAsync(name),
+  getItem: (name: string) =>
+    Platform.OS === "web" ? sessionStorage.getItem(name) : SecureStore.getItemAsync(name),
+  setItem: (name: string, value: string) => {
+    persistence = persistence
+      .catch(() => undefined)
+      .then(() =>
+        Platform.OS === "web"
+          ? sessionStorage.setItem(name, value)
+          : SecureStore.setItemAsync(name, value)
+      );
+    return persistence;
+  },
+  removeItem: (name: string) => {
+    persistence = persistence
+      .catch(() => undefined)
+      .then(() =>
+        Platform.OS === "web" ? sessionStorage.removeItem(name) : SecureStore.deleteItemAsync(name)
+      );
+    return persistence;
+  },
 };
 
 export const useAuth = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       token: null,
-      refreshToken: null,
+      expiresAt: null,
+      user: null,
       merchantId: null,
       merchants: [],
       activeMerchant: null,
+      deviceTokenId: null,
+      sessionVersion: 0,
+      validated: false,
+      logoutUnconfirmed: false,
       hasHydrated: false,
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
-      setToken: (token) => set({ token }),
-      login: (payload) => {
-        const activeMerchant = payload.merchants[0] ?? null;
-        // refresh_token isn't in the generated AuthTokenData type yet, but the
-        // login response does include it — capture it if present (unused for
-        // now: POST /refresh authenticates via the access token, not this).
-        const refreshToken = (payload as { refresh_token?: string }).refresh_token ?? null;
+      login: async (payload) => {
+        const previous = get();
+        const savedId = previous.user?.id === payload.user.id ? previous.merchantId : null;
+        const activeMerchant = defaultMerchant(payload.merchants, savedId);
+        clearAccountData();
+        const version = get().sessionVersion + 1;
         set({
           token: payload.access_token,
-          refreshToken,
+          expiresAt: Date.now() + payload.expires_in * 1000,
+          user: payload.user,
+          merchants: payload.merchants,
+          merchantId: activeMerchant?.id ?? null,
+          activeMerchant,
+          deviceTokenId: null,
+          sessionVersion: version,
+          validated: false,
+          logoutUnconfirmed: false,
+        });
+        try {
+          await persistence;
+          if (get().sessionVersion !== version) return false;
+          set({ validated: true });
+          return true;
+        } catch (error) {
+          if (get().sessionVersion === version) get().logout();
+          throw error;
+        }
+      },
+      rotate: async (payload, version, previousToken) => {
+        if (get().sessionVersion !== version || get().token !== previousToken) return false;
+        set({ token: payload.access_token, expiresAt: Date.now() + payload.expires_in * 1000 });
+        await persistence;
+        if (get().sessionVersion !== version || get().token !== payload.access_token) return false;
+        get().applyProfile(payload);
+        return true;
+      },
+      applyProfile: (payload) => {
+        const state = get();
+        if (state.user && state.user.id !== payload.user.id) {
+          state.logout();
+          return;
+        }
+        const activeMerchant = defaultMerchant(payload.merchants, state.merchantId);
+        if (state.merchantId && !activeMerchant) clearAccountData();
+        set({
+          user: payload.user,
           merchants: payload.merchants,
           activeMerchant,
           merchantId: activeMerchant?.id ?? null,
+          validated: true,
         });
+      },
+      selectMerchant: (id) => {
+        const merchant = get().merchants.find((m) => m.id === id) ?? null;
+        if (get().merchantId !== merchant?.id) clearAccountData();
+        set({ merchantId: merchant?.id ?? null, activeMerchant: merchant });
       },
       updateActiveMerchant: (patch) =>
         set((state) =>
           state.activeMerchant
             ? {
                 activeMerchant: { ...state.activeMerchant, ...patch },
-                merchants: state.merchants.map((merchant) =>
-                  merchant.id === state.activeMerchant?.id ? { ...merchant, ...patch } : merchant
+                merchants: state.merchants.map((m) =>
+                  m.id === state.merchantId ? { ...m, ...patch } : m
                 ),
               }
             : state
         ),
       logout: () => {
-        // Clear React Query cache to prevent stale data after logout
-        queryClientRef?.clear();
-        resetCurrentOrder();
+        clearAccountData();
         set({
           token: null,
-          refreshToken: null,
+          expiresAt: null,
+          user: null,
           merchantId: null,
           merchants: [],
           activeMerchant: null,
+          deviceTokenId: null,
+          validated: false,
+          sessionVersion: get().sessionVersion + 1,
         });
       },
     }),
     {
-      name: 'soeat-order-auth',
+      name: "soeat-order-auth",
       storage: createJSONStorage(() => platformStorage),
-      partialize: (state) => ({
-        token: state.token,
-        refreshToken: state.refreshToken,
-        merchantId: state.merchantId,
-        merchants: state.merchants,
-        activeMerchant: state.activeMerchant,
+      partialize: (s) => ({
+        token: s.token,
+        expiresAt: s.expiresAt,
+        user: s.user,
+        merchantId: s.merchantId,
+        deviceTokenId: s.deviceTokenId,
+      }),
+      // Never trust old cached memberships or a persisted validation flag.
+      merge: (saved, current) => ({
+        ...current,
+        ...Object.fromEntries(
+          Object.entries((saved ?? {}) as object).filter(([key]) =>
+            ["token", "expiresAt", "user", "merchantId", "deviceTokenId"].includes(key)
+          )
+        ),
+        validated: false,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);

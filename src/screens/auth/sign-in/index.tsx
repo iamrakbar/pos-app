@@ -1,3 +1,5 @@
+import { useAuth } from "@/stores/use-auth";
+import { router } from "expo-router";
 import { Alert, Button, Card, Field, InputGroup, cn } from "panelui-native";
 import { useCSSVariable } from "uniwind";
 import Logo from "@/components/common/logo";
@@ -10,7 +12,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createLoginSchema, type LoginFormValues } from "@/schemas/auth";
 import { useLogin } from "@/hooks/use-login";
-import { getErrorMessage } from "@/api/api-error";
+import { getErrorMessage, isApiError } from "@/api/api-error";
 import { useResponsiveLayout } from "@/hooks/use-responsive-layout";
 import { useTranslation } from "@/stores/use-locale";
 
@@ -21,11 +23,13 @@ export default function SignInScreen(): JSX.Element {
   const themeColorMuted = useCSSVariable("--color-muted-foreground") as string;
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const login = useLogin();
+  const logoutUnconfirmed = useAuth((s) => s.logoutUnconfirmed);
   const loginSchema = createLoginSchema(t);
 
   const {
     control,
     clearErrors,
+    setError,
     handleSubmit,
     formState: { errors },
   } = useForm<LoginFormValues>({
@@ -38,7 +42,16 @@ export default function SignInScreen(): JSX.Element {
   }, [clearErrors, locale]);
 
   const onSubmit = (values: LoginFormValues) => {
-    login.mutate(values);
+    login.mutate(values, {
+      onError: (error) => {
+        if (isApiError(error) && error.status === 422) {
+          for (const field of ["email", "password"] as const) {
+            const message = error.errors?.[field]?.[0];
+            if (message) setError(field, { type: "server", message });
+          }
+        }
+      },
+    });
   };
 
   return (
@@ -120,6 +133,13 @@ export default function SignInScreen(): JSX.Element {
               {errors.password && <Field.Error>{errors.password.message}</Field.Error>}
             </Field>
 
+            {logoutUnconfirmed ? (
+              <Alert>
+                <Alert.Content>
+                  <Alert.Title>{t("accountAuth.logoutUnconfirmed")}</Alert.Title>
+                </Alert.Content>
+              </Alert>
+            ) : null}
             {login.isError && (
               <Alert variant="destructive">
                 <Alert.Indicator />
@@ -136,6 +156,9 @@ export default function SignInScreen(): JSX.Element {
               disabled={login.isPending}
             >
               {t("auth.login")}
+            </Button>
+            <Button variant="ghost" onPress={() => router.push("/forgot-password")}>
+              {t("accountAuth.forgotPassword")}
             </Button>
           </Card>
         </View>
