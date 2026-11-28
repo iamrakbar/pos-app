@@ -1404,6 +1404,11 @@ export const en = {
     login: "Log in",
   },
   updates: {
+    statusTitle: "Software update status",
+    checkAction: "Check for updates",
+    restartInstall: "Restart & install",
+    buildDetails: "Build details",
+    releaseHint: "Install a release build to check for and apply app updates.",
     notAvailable: "Not available",
     requestFailed: "Unable to complete update request.",
     disabled: "Updates are not enabled for this build.",

@@ -2,7 +2,16 @@ import { useCSSVariable } from "uniwind";
 import AppIcon from "@/components/common/app-icon";
 import { AppIcons } from "@/components/common/app-icons";
 import * as Updates from "expo-updates";
-import { Button, Card, Spinner, Typography, useToast } from "panelui-native";
+import {
+  Button,
+  Card,
+  Typography,
+  Progress,
+  Accordion,
+  Frame,
+  Alert,
+  useToast,
+} from "panelui-native";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Alert as NativeAlert, View } from "react-native";
 import { useTranslation } from "@/stores/use-locale";
@@ -60,16 +69,21 @@ export default function AppUpdateManager({ mode }: AppUpdateManagerProps): JSX.E
 
     setActionStatus("restarting");
     setMessage(null);
-    await Updates.reloadAsync({
-      reloadScreenOptions: {
-        backgroundColor: themeColorBackground,
-        fade: true,
-        spinner: {
-          color: themeColorAccent,
-          size: "large",
+    try {
+      await Updates.reloadAsync({
+        reloadScreenOptions: {
+          backgroundColor: themeColorBackground,
+          fade: true,
+          spinner: {
+            color: themeColorAccent,
+            size: "large",
+          },
         },
-      },
-    });
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : t("updates.requestFailed"));
+      setActionStatus("idle");
+    }
   };
 
   const checkForUpdates = async () => {
@@ -105,9 +119,7 @@ export default function AppUpdateManager({ mode }: AppUpdateManagerProps): JSX.E
       return null;
     }
 
-    return (
-      <UpdateToast key={downloadedUpdateId} onRestart={restartApp} />
-    );
+    return <UpdateToast key={downloadedUpdateId} onRestart={restartApp} />;
   }
 
   return (
@@ -116,7 +128,8 @@ export default function AppUpdateManager({ mode }: AppUpdateManagerProps): JSX.E
       isBusy={isBusy}
       statusText={statusText}
       notAvailable={notAvailable}
-      themeColorAccent={themeColorAccent}
+      isSupported={isSupported}
+      actionStatus={actionStatus}
       onCheck={checkForUpdates}
       onRestart={restartApp}
       formatDate={formatDate}
@@ -140,9 +153,9 @@ function getUpdateStatusText({
   if (updates.isRestarting || actionStatus === "restarting") return t("updates.restarting");
   if (updates.isDownloading || actionStatus === "downloading") return t("updates.downloading");
   if (updates.isChecking || actionStatus === "checking") return t("updates.checking");
+  if (message) return message;
   if (updates.isUpdatePending) return t("updates.pending");
   if (updates.isUpdateAvailable) return t("updates.available");
-  if (message) return message;
   return t("updates.current");
 }
 
@@ -180,7 +193,8 @@ function UpdateSettingsCard({
   isBusy,
   statusText,
   notAvailable,
-  themeColorAccent,
+  isSupported,
+  actionStatus,
   onCheck,
   onRestart,
   formatDate,
@@ -189,97 +203,144 @@ function UpdateSettingsCard({
   isBusy: boolean;
   statusText: string;
   notAvailable: string;
-  themeColorAccent: string;
+  isSupported: boolean;
+  actionStatus: UpdateActionStatus;
   onCheck: () => void;
   onRestart: () => void;
   formatDate: (value?: Date | null) => string;
 }): JSX.Element {
   const { t } = useTranslation();
-  const primaryForeground = useCSSVariable("--color-primary-foreground") as string;
+  const mutedColor = useCSSVariable("--color-muted-foreground") as string;
+  const pending = updates.isUpdatePending;
+  const downloading = updates.isDownloading || actionStatus === "downloading";
+  const checking = updates.isChecking || actionStatus === "checking";
+  const restarting = updates.isRestarting || actionStatus === "restarting";
+  const title = getSettingsTitle({ isSupported, restarting, downloading, checking, pending, t });
+  const progress = updates.downloadProgress;
 
   return (
-    <Card>
-      <Card.Content className="gap-5 p-5">
-        <View className="flex-row items-center gap-4">
-          <View className="size-10 items-center justify-center rounded-xl bg-secondary">
-            {isBusy ? (
-              <Spinner size="sm" color={themeColorAccent} />
-            ) : (
-              <AppIcon icon={AppIcons.cloudDownload} size={20} color={themeColorAccent} />
-            )}
-          </View>
-          <View className="flex-1 gap-0.5">
-            <Typography type="body-sm" weight="semibold">
-              {t("updates.title")}
-            </Typography>
-            <Typography type="body-xs" muted numberOfLines={2}>
-              {statusText}
-            </Typography>
-          </View>
-        </View>
-
-        {updates.downloadProgress ? (
-          <View className="h-1.5 overflow-hidden rounded-full bg-surface-secondary">
-            <View
-              className="h-full rounded-full bg-primary"
-              style={{ width: `${Math.round(updates.downloadProgress * 100)}%` }}
+    <View className="gap-6">
+      <Card>
+        <Card.Header>
+          <View className="flex-row items-start gap-4">
+            <AppIcon
+              icon={
+                !isSupported
+                  ? AppIcons.informationCircle
+                  : pending
+                    ? AppIcons.checkmarkCircle
+                    : AppIcons.cloudDownload
+              }
+              size={28}
+              color={mutedColor}
             />
+            <View className="flex-1 gap-2">
+              <Card.Title>{title}</Card.Title>
+              <Card.Description accessibilityLiveRegion="polite">{statusText}</Card.Description>
+            </View>
           </View>
+        </Card.Header>
+        {isBusy ? (
+          <Card.Content>
+            <Progress
+              label={title}
+              value={typeof progress === "number" ? Math.max(0, Math.min(100, progress * 100)) : 0}
+              indeterminate={!downloading || typeof progress !== "number"}
+              showValueLabel={downloading && typeof progress === "number"}
+            />
+          </Card.Content>
         ) : null}
-
-        <View className="gap-3 rounded-xl bg-surface-secondary p-4">
-          <UpdateMetaRow
-            label={t("updates.channel")}
-            value={updates.currentlyRunning.channel ?? notAvailable}
-          />
-          <UpdateMetaRow
-            label={t("updates.runtime")}
-            value={updates.currentlyRunning.runtimeVersion ?? notAvailable}
-          />
-          <UpdateMetaRow
-            label={t("updates.currentUpdate")}
-            value={shortId(updates.currentlyRunning.updateId, notAvailable)}
-          />
-          <UpdateMetaRow
-            label={t("updates.created")}
-            value={formatDate(updates.currentlyRunning.createdAt)}
-          />
-        </View>
-
-        <View className="flex-row gap-3">
-          <Button
-            variant="secondary"
-            startContent={<AppIcon icon={AppIcons.refresh} size={18} color={themeColorAccent} />}
-            onPress={onCheck}
-            disabled={isBusy || updates.isUpdatePending}
-            className="flex-1"
-          >
-            {t("updates.check")}
-          </Button>
-          <Button
-            variant="primary"
-            startContent={<AppIcon icon={AppIcons.refresh} size={18} color={primaryForeground} />}
-            onPress={onRestart}
-            disabled={!updates.isUpdatePending || isBusy}
-            className="flex-1"
-          >
-            {t("updates.restart")}
-          </Button>
-        </View>
-      </Card.Content>
-    </Card>
+        {isSupported ? (
+          <Card.Footer className="flex-col items-stretch gap-3">
+            {pending ? (
+              <Typography type="body-sm" muted>
+                {t("updates.readyDescription")}
+              </Typography>
+            ) : null}
+            <Button loading={isBusy} disabled={isBusy} onPress={pending ? onRestart : onCheck}>
+              {isBusy ? title : pending ? t("updates.restartInstall") : t("updates.checkAction")}
+            </Button>
+          </Card.Footer>
+        ) : (
+          <Card.Content>
+            <Alert variant="info">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{t("updates.releaseHint")}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          </Card.Content>
+        )}
+      </Card>
+      <Accordion variant="bordered">
+        <Accordion.Item value="build-details">
+          <Accordion.Trigger>
+            <Accordion.Title>{t("updates.buildDetails")}</Accordion.Title>
+            <Accordion.Indicator />
+          </Accordion.Trigger>
+          <Accordion.Content>
+            <Frame variant="plain">
+              <Frame.Panel>
+                <UpdateMetaRow
+                  label={t("updates.channel")}
+                  value={updates.currentlyRunning.channel ?? notAvailable}
+                />
+                <UpdateMetaRow
+                  label={t("updates.runtime")}
+                  value={updates.currentlyRunning.runtimeVersion ?? notAvailable}
+                />
+                <UpdateMetaRow
+                  label={t("updates.currentUpdate")}
+                  value={shortId(updates.currentlyRunning.updateId, notAvailable)}
+                />
+                <UpdateMetaRow
+                  label={t("updates.created")}
+                  value={formatDate(updates.currentlyRunning.createdAt)}
+                />
+              </Frame.Panel>
+            </Frame>
+          </Accordion.Content>
+        </Accordion.Item>
+      </Accordion>
+    </View>
   );
 }
 
 function UpdateMetaRow({ label, value }: { label: string; value: string }): JSX.Element {
   return (
-    <View className="flex-row items-center gap-3">
-      <Typography type="body-xs" muted className="w-28">
-        {label}
-      </Typography>
-      <Typography type="body-xs" weight="medium" numberOfLines={1} className="flex-1">
-        {value}
-      </Typography>
-    </View>
+    <Frame.Row>
+      <Frame.Content>
+        <Frame.Description>{label}</Frame.Description>
+        <Frame.Title numberOfLines={3}>{value}</Frame.Title>
+      </Frame.Content>
+    </Frame.Row>
   );
+}
+
+function getSettingsTitle({
+  isSupported,
+  restarting,
+  downloading,
+  checking,
+  pending,
+  t,
+}: {
+  isSupported: boolean;
+  restarting: boolean;
+  downloading: boolean;
+  checking: boolean;
+  pending: boolean;
+  t: ReturnType<typeof useTranslation>["t"];
+}): string {
+  return !isSupported
+    ? t("updates.unavailableTitle")
+    : restarting
+      ? t("updates.restarting")
+      : downloading
+        ? t("updates.downloading")
+        : checking
+          ? t("updates.checking")
+          : pending
+            ? t("updates.ready")
+            : t("updates.statusTitle");
 }

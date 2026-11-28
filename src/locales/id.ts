@@ -1409,6 +1409,11 @@ export const id: TranslationSchema = {
     login: "Masuk",
   },
   updates: {
+    statusTitle: "Status pembaruan aplikasi",
+    checkAction: "Periksa pembaruan",
+    restartInstall: "Mulai ulang & instal",
+    buildDetails: "Detail build",
+    releaseHint: "Gunakan build rilis untuk memeriksa dan menerapkan pembaruan aplikasi.",
     notAvailable: "Tidak tersedia",
     requestFailed: "Permintaan pembaruan tidak dapat diselesaikan.",
     disabled: "Pembaruan tidak diaktifkan untuk build ini.",

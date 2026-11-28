@@ -1,123 +1,168 @@
-import LoadingListSkeleton from "@/components/common/loading-list-skeleton";
-import { Typography, Separator, Fab, PlusIcon, EmptyState } from "panelui-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button, EmptyState, Frame, Typography, Skeleton, Fab, PlusIcon } from "panelui-native";
 import { useCSSVariable } from "uniwind";
 import AppIcon from "@/components/common/app-icon";
 import { AppIcons } from "@/components/common/app-icons";
 import { useRouter } from "expo-router";
-
-import React from "react";
-import { FlatList, Pressable, View } from "react-native";
+import type { JSX } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 import { usePrinterStore, type SavedPrinter } from "@/stores/use-printer-store";
 import { useTranslation } from "@/stores/use-locale";
 import type { Translate } from "@/locales";
 
 function getPrinterTarget(printer: SavedPrinter, t: Translate) {
-  if (printer.connection === "bluetooth") {
+  if (printer.connection === "bluetooth")
     return (
       printer.macAddress || printer.selectedDeviceId || t("printerManagement.noBluetoothAddress")
     );
-  }
-
   return `${printer.ipAddress || t("printerManagement.noIpAddress")}:${printer.port || "9100"}`;
 }
 
-export default function PrintersScreen(): React.JSX.Element {
+export default function PrintersScreen(): JSX.Element {
   const fabInsets = useSafeAreaInsets();
   const { t } = useTranslation();
   const router = useRouter();
-  const printers = usePrinterStore((state) => state.printers);
-  const selectedPrinterId = usePrinterStore((state) => state.selectedPrinterId);
-  const hasHydrated = usePrinterStore((state) => state.hasHydrated);
-  const selectPrinter = usePrinterStore((state) => state.selectPrinter);
-  const [themeColorMuted, themeColorAccent] = useCSSVariable([
+  const printers = usePrinterStore((s) => s.printers);
+  const selectedPrinterId = usePrinterStore((s) => s.selectedPrinterId);
+  const hasHydrated = usePrinterStore((s) => s.hasHydrated);
+  const selectPrinter = usePrinterStore((s) => s.selectPrinter);
+  const [mutedColor, primaryColor] = useCSSVariable([
     "--color-muted-foreground",
     "--color-primary",
   ]) as [string, string];
-
+  const addPrinter = () => router.push("/settings/printers/new");
   return (
     <View className="flex-1 bg-background">
-      {!hasHydrated ? (
-        <LoadingListSkeleton count={6} fill />
-      ) : printers.length === 0 ? (
-        <EmptyState className="py-20">
-          <EmptyState.Header>
-            <EmptyState.Media variant="icon">
-              <AppIcon icon={AppIcons.print} size={20} color={themeColorMuted} />
-            </EmptyState.Media>
-            <EmptyState.Title>{t("printerManagement.empty")}</EmptyState.Title>
-            <EmptyState.Description>
-              {t("printerManagement.emptyDescription")}
-            </EmptyState.Description>
-          </EmptyState.Header>
-        </EmptyState>
-      ) : (
-        <FlatList
-          data={printers}
-          keyExtractor={(printer) => printer.id}
-          contentContainerClassName="py-2 pb-24"
-          ItemSeparatorComponent={() => <Separator className="mx-5" />}
-          renderItem={({ item: printer }) => {
-            const isSelected = printer.id === selectedPrinterId;
-
-            return (
-              <Pressable
-                className="px-4 py-3 active:bg-surface-secondary md:px-6"
-                onPress={() => router.push(`/settings/printers/${printer.id}` as never)}
-                accessibilityRole="button"
-                accessibilityLabel={t("printerManagement.openAccessibility", {
-                  printer: printer.name || t("printerManagement.unnamed"),
-                })}
-              >
-                <View className="flex-row items-start gap-3">
-                  <Pressable
-                    onPress={(event) => {
-                      event.stopPropagation();
-                      selectPrinter(printer.id);
-                    }}
-                    className="w-8 h-8 items-center justify-center"
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: isSelected }}
-                    accessibilityLabel={t("printerManagement.selectAccessibility", {
-                      printer: printer.name || t("printerManagement.unnamed"),
-                    })}
-                  >
-                    <AppIcon
-                      icon={isSelected ? AppIcons.radioOn : AppIcons.radioOff}
-                      size={20}
-                      color={isSelected ? themeColorAccent : themeColorMuted}
-                    />
-                  </Pressable>
-                  <View className="flex-1 gap-1">
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Typography type="body-sm" weight="semibold" numberOfLines={1}>
-                        {printer.name || t("printerManagement.unnamed")}
-                      </Typography>
-                      <AppIcon icon={AppIcons.chevronForward} size={18} color={themeColorMuted} />
-                    </View>
-                    <Typography type="body-xs" muted numberOfLines={1}>
-                      {printer.connection === "bluetooth"
-                        ? t("printerManagement.bluetooth")
-                        : t("printerManagement.network")}{" "}
-                      • {printer.paperWidth}
-                    </Typography>
-                    <Typography type="body-xs" muted numberOfLines={1}>
-                      {getPrinterTarget(printer, t)}
-                    </Typography>
-                  </View>
-                </View>
-              </Pressable>
-            );
-          }}
-        />
-      )}
+      <ScrollView contentContainerClassName="px-4 py-6 pb-24 md:px-6">
+        <View className="mx-auto w-full max-w-3xl">
+          {!hasHydrated ? (
+            <Frame variant="plain">
+              <Frame.Panel>
+                {[0, 1, 2].map((index) => (
+                  <Frame.Row key={index}>
+                    <Frame.Media>
+                      <Skeleton
+                        className="size-6 rounded-md"
+                        label={index === 0 ? t("printerManagement.loading") : undefined}
+                      />
+                    </Frame.Media>
+                    <Frame.Content>
+                      <View className="gap-2">
+                        <Skeleton className="h-4 w-3/4" />
+                        <Skeleton className="h-3 w-1/2" />
+                        <Skeleton className="h-3 w-2/3" />
+                      </View>
+                    </Frame.Content>
+                    <Frame.Actions>
+                      <Skeleton className="size-6 rounded-full" />
+                    </Frame.Actions>
+                  </Frame.Row>
+                ))}
+              </Frame.Panel>
+            </Frame>
+          ) : printers.length === 0 ? (
+            <EmptyState variant="card">
+              <EmptyState.Header>
+                <EmptyState.Media variant="icon">
+                  <AppIcon icon={AppIcons.print} size={24} color={mutedColor} />
+                </EmptyState.Media>
+                <EmptyState.Title>{t("printerManagement.empty")}</EmptyState.Title>
+                <EmptyState.Description>
+                  {t("printerManagement.emptyDescription")}
+                </EmptyState.Description>
+              </EmptyState.Header>
+            </EmptyState>
+          ) : (
+            <Frame variant="plain">
+              <Frame.Panel>
+                {printers.map((printer, index) => (
+                  <PrinterListItem
+                    key={printer.id}
+                    divided={index > 0}
+                    printer={printer}
+                    selected={printer.id === selectedPrinterId}
+                    mutedColor={mutedColor}
+                    primaryColor={primaryColor}
+                    onSelect={() => selectPrinter(printer.id)}
+                    onOpen={() => router.push(`/settings/printers/${printer.id}`)}
+                  />
+                ))}
+              </Frame.Panel>
+            </Frame>
+          )}
+        </View>
+      </ScrollView>
       <Fab
         icon={<PlusIcon size={22} />}
         placement="bottom-right"
         style={{ bottom: Math.max(fabInsets.bottom, 24), right: 24, zIndex: 50 }}
         accessibilityLabel={t("printerManagement.addAccessibility")}
-        onPress={() => router.push("/settings/printers/new" as never)}
+        onPress={addPrinter}
       />
     </View>
+  );
+}
+
+function PrinterListItem({
+  printer,
+  divided,
+  selected,
+  mutedColor,
+  primaryColor,
+  onSelect,
+  onOpen,
+}: {
+  printer: SavedPrinter;
+  divided: boolean;
+  selected: boolean;
+  mutedColor: string;
+  primaryColor: string;
+  onSelect: () => void;
+  onOpen: () => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+  const name = printer.name || t("printerManagement.unnamed");
+  return (
+    <Frame.Row divided={divided}>
+      <Frame.Content>
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="button"
+          accessibilityLabel={t("printerManagement.openAccessibility", { printer: name })}
+          className="min-h-16 flex-row items-start gap-3 py-1"
+        >
+          <AppIcon icon={AppIcons.print} size={22} color={mutedColor} />
+          <View className="flex-1 gap-1">
+            <Typography weight="semibold">{name}</Typography>
+            <Typography type="body-sm" muted>
+              {printer.connection === "bluetooth"
+                ? t("printerManagement.bluetooth")
+                : t("printerManagement.network")}{" "}
+              · {printer.paperWidth}
+            </Typography>
+            <Typography type="body-sm" muted>
+              {getPrinterTarget(printer, t)}
+            </Typography>
+          </View>
+        </Pressable>
+      </Frame.Content>
+      <Frame.Actions>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="min-h-12 min-w-12"
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected }}
+          accessibilityLabel={t("printerManagement.selectAccessibility", { printer: name })}
+          onPress={onSelect}
+        >
+          <AppIcon
+            icon={selected ? AppIcons.checkmarkCircle : AppIcons.radioOff}
+            size={24}
+            color={selected ? primaryColor : mutedColor}
+          />
+        </Button>
+      </Frame.Actions>
+    </Frame.Row>
   );
 }
