@@ -49,6 +49,26 @@
       "key": "subscription_payment_id",
       "value": "",
       "description": "Subscription payment UUID used by subscription billing status requests."
+    },
+    {
+      "key": "courier_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "delivery_zone_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "cuisine_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "restaurant_type_id",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -82,7 +102,7 @@
                 "login"
               ]
             },
-            "description": "**Purpose:** Authenticate a merchant staff user (owner/manager/cashier/chef/waiter) and obtain a JWT access token.\n\n**Auth required:** No (throttled via `auth-login` rate limiter).\n\n**Method / URL:** `POST /api/v0/merchant/login`\n\n**Body:** `email` (required, valid email), `password` (required, string).\n\n**Success response (200):** Each merchant includes its enabled `features`. `inventory_recipe` appears only when inventory is enabled for the merchant and both inventory platform flags are enabled.\n```json\n{\n  \"success\": true,\n  \"data\": {\n    \"access_token\": \"eyJ...\",\n    \"token_type\": \"bearer\",\n    \"expires_in\": 3600,\n    \"user\": { \"id\": \"uuid\", \"name\": \"Owner Name\", \"email\": \"owner@soeat.id\", \"role\": \"owner\", \"role_label\": \"Owner\" },\n    \"merchants\": [ { \"id\": \"uuid\", \"name\": \"Merchant Name\", \"slug\": \"merchant-slug\", \"features\": [\"dine_in\", \"takeaway\", \"inventory\", \"inventory_recipe\"] } ]\n  }\n}\n```\n\n**Error response (401):**\n```json\n{ \"success\": false, \"message\": \"Invalid credentials\", \"error_code\": \"INVALID_CREDENTIALS\" }\n```",
+            "description": "**Purpose:** Authenticate a merchant staff user (owner/manager/cashier/chef/waiter) and obtain a JWT access token.\n\n**Auth required:** No (throttled via `auth-login` rate limiter).\n\n**Method / URL:** `POST /api/v0/merchant/login`\n\n**Body:** `email` (required, valid email), `password` (required, string).\n\n**Success response (200):** Each merchant includes its enabled `features`. `inventory_recipe` appears only when inventory is enabled for the merchant and both inventory platform flags are enabled.\n```json\n{\n  \"success\": true,\n  \"data\": {\n    \"access_token\": \"eyJ...\",\n    \"token_type\": \"bearer\",\n    \"expires_in\": 3600,\n    \"user\": { \"id\": \"uuid\", \"name\": \"Owner Name\", \"email\": \"owner@soeat.id\", \"email_verified\": true, \"phone\": null, \"locale\": \"id\", \"role\": \"owner\", \"role_label\": \"Owner\" },\n    \"merchants\": [ { \"id\": \"uuid\", \"name\": \"Merchant Name\", \"slug\": \"merchant-slug\", \"features\": [\"dine_in\", \"takeaway\", \"inventory\", \"inventory_recipe\"] } ]\n  }\n}\n```\n\nLogin also sets the Secure HttpOnly `merchant_refresh_token` cookie.\n\n**Error response (401):**\n```json\n{ \"success\": false, \"message\": \"Invalid credentials\", \"error_code\": \"INVALID_CREDENTIALS\" }\n```",
             "auth": {
               "type": "noauth"
             },
@@ -123,7 +143,6 @@
                   "    const data = json.data || {};",
                   "    if (data.access_token) { pm.environment.set(\"access_token\", data.access_token); }",
                   "    if (data.token_type) { pm.environment.set(\"token_type\", data.token_type); }",
-                  "    if (data.refresh_token) { pm.environment.set(\"refresh_token\", data.refresh_token); }",
                   "    if (Array.isArray(data.merchants) && data.merchants.length > 0) {",
                   "        pm.environment.set(\"merchant_id\", data.merchants[0].id);",
                   "        pm.environment.set(\"restaurant_id\", data.merchants[0].id);",
@@ -131,7 +150,7 @@
                   "    pm.test(\"Access token was captured\", function () {",
                   "        pm.expect(data.access_token).to.be.a(\"string\").and.not.empty;",
                   "    });",
-                  "    pm.test(\"Merchant readiness summary was returned\", function () {",
+                  "    if (data.merchants.length) pm.test(\"Merchant readiness summary was returned\", function () {",
                   "        pm.expect(data.merchants[0].readiness).to.be.an(\"object\");",
                   "        pm.expect(data.merchants[0].readiness).to.have.property(\"accepting_orders\");",
                   "        pm.expect(data.merchants[0].readiness).to.have.property(\"issue_keys\");",
@@ -172,7 +191,7 @@
                 "refresh"
               ]
             },
-            "description": "**Purpose:** Refresh the JWT before/after it expires. This endpoint reads the *current* access token from the `Authorization` header (via `JWTAuth::parseToken()->refresh()`) rather than a separate `refresh_token` field — unlike typical OAuth refresh flows.\n\n**Auth required:** No collection-level auth, but the current `{{access_token}}` must be sent explicitly as a Bearer header (throttled via `auth-refresh`).\n\n**Method / URL:** `POST /api/v0/merchant/refresh`\n\n**Body:** none.\n\n**Success response (200):** same `AuthTokenData` shape as Login.\n\n**Error response (401):** invalid/expired token.",
+            "description": "Send the current merchant JWT in the Authorization bearer header. A JWT can be refreshed inside its refresh window after its access expiry. Success rotates the bearer token and the merchant refresh cookie.",
             "auth": {
               "type": "noauth"
             }
@@ -208,6 +227,324 @@
               }
             }
           ]
+        },
+        {
+          "name": "Exchange Merchant Refresh Cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is successful\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code < 300) {",
+                  "    pm.test(\"Response envelope has success:true\", function () {",
+                  "        const json = pm.response.json();",
+                  "        pm.expect(json.success).to.eql(true);",
+                  "    });",
+                  "}",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    const json = pm.response.json();",
+                  "    const data = json.data || {};",
+                  "    if (data.access_token) { pm.environment.set(\"access_token\", data.access_token); }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/auth/token",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "auth",
+                "token"
+              ]
+            },
+            "description": "Uses the merchant_refresh_token cookie from the Postman cookie jar. Run Login first on the same HTTPS host. Success rotates the cookie and captures the new bearer token.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request Merchant Password Reset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Merchant API returned a successful response\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/password/forgot",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "password",
+                "forgot"
+              ]
+            },
+            "description": "Requests a password reset email. The same success response is returned for unknown email addresses.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{account_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Merchant Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Merchant API returned a successful response\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/password/reset",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "password",
+                "reset"
+              ]
+            },
+            "description": "Set password_reset_token from the reset email. A successful reset consumes the token and revokes existing merchant sessions.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{account_email}}\",\n  \"token\": \"{{password_reset_token}}\",\n  \"password\": \"{{new_password}}\",\n  \"password_confirmation\": \"{{new_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change Merchant Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Merchant API returned a successful response\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/password",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "password"
+              ]
+            },
+            "description": "Changes the signed-in merchant account password after checking the current password. Sign in with the new password afterward.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{current_password}}\",\n  \"password\": \"{{new_password}}\",\n  \"password_confirmation\": \"{{new_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Send Merchant Email Verification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Merchant API returned a successful response\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/email/verification-notification",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "email",
+                "verification-notification"
+              ]
+            },
+            "description": "Sends a signed verification link to the signed-in merchant account if its email is unverified."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Merchant Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Merchant API returned a successful response\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/email/verify/{{verification_id}}/{{verification_hash}}?expires={{verification_expires}}&signature={{verification_signature}}",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "email",
+                "verify",
+                "{{verification_id}}",
+                "{{verification_hash}}"
+              ],
+              "query": [
+                {
+                  "key": "expires",
+                  "value": "{{verification_expires}}"
+                },
+                {
+                  "key": "signature",
+                  "value": "{{verification_signature}}"
+                }
+              ]
+            },
+            "description": "Copy the path and query values from the signed verification link. Use the same scheme and host as the link.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
         },
         {
           "name": "Authorize Merchant WebSocket Channel",
@@ -360,10 +697,10 @@
                 "me"
               ]
             },
-            "description": "**Purpose:** Update the authenticated user's own profile (currently just `name`).\n\n**Auth required:** Yes.\n\n**Method / URL:** `PUT /api/v0/merchant/me`\n\n**Body:** `name` (sometimes, string, max:255).\n\n**Success response (200):** updated user object.\n\n**Error response (422):** validation error.",
+            "description": "Updates the supplied personal profile fields. Send a name, phone, or supported locale such as id or en. Send null for phone to clear it. Use Request Email Change for the login email.",
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"name\": \"Updated Owner Name\"\n}",
+              "raw": "{\n  \"name\": \"Updated Owner Name\",\n  \"phone\": \"+6281212345678\",\n  \"locale\": \"id\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -423,7 +760,7 @@
                 "logout"
               ]
             },
-            "description": "**Purpose:** Invalidate the current JWT.\n\n**Auth required:** Yes.\n\n**Method / URL:** `POST /api/v0/merchant/logout`\n\n**Success response (200):** `{ \"success\": true, \"message\": \"Logged out successfully\" }` (`data` omitted).\n\n**Error response (401):** unauthenticated."
+            "description": "Revokes the current bearer session, removes its push registrations, and expires the refresh cookie. For a legacy session, an optional device_token_id removes its owned, unlinked push registration."
           },
           "response": [],
           "event": [
@@ -631,6 +968,280 @@
                   "}"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Account Settings",
+          "item": [
+            {
+              "name": "Request Email Change",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(202);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/email/change",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "email",
+                    "change"
+                  ]
+                },
+                "description": "Requires the current password. The login email changes after the link sent to the new address is confirmed.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{new_email}}\",\n  \"current_password\": \"{{current_password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Get Account Deletion Options",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/account/deletion",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "account",
+                    "deletion"
+                  ]
+                },
+                "description": "Returns the public deletion request URL, any pending request timestamp, and businesses that need another owner before deletion."
+              },
+              "response": []
+            },
+            {
+              "name": "Request Account Deletion",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(202);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/account/deletion",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "account",
+                    "deletion"
+                  ]
+                },
+                "description": "Sends a confirmation link for personal account deletion. An email confirmation and an explicit form submission are required to complete deletion.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"current_password\": \"{{current_password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List Merchant Sessions",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});",
+                      "",
+                      "if (pm.response.code === 200) {",
+                      "    const other = pm.response.json().data.find(session => !session.is_current);",
+                      "    if (other) pm.environment.set(\"merchant_session_id\", other.id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/sessions",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "sessions"
+                  ]
+                },
+                "description": "Lists active sessions for the signed-in account. If available, the first other session is selected for the Revoke Merchant Session request."
+              },
+              "response": []
+            },
+            {
+              "name": "Revoke Merchant Session",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/sessions/{{merchant_session_id}}",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "sessions",
+                    "{{merchant_session_id}}"
+                  ]
+                },
+                "description": "Revokes the selected session and removes its push registrations. Run List Merchant Sessions first or enter a session ID."
+              },
+              "response": []
+            },
+            {
+              "name": "Sign Out Everywhere",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Merchant account response is successful\", function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/sessions",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "sessions"
+                  ]
+                },
+                "description": "Revokes every merchant API session for the signed-in user and clears their push registrations and refresh cookie."
+              },
+              "response": []
             }
           ]
         }
@@ -1983,9 +2594,24 @@
                 "{{merchant_id}}"
               ]
             },
-            "description": "**Purpose:** Get the merchant's own profile/settings (name, address, schedule, tax, feature toggles).\n\n**Auth required:** Yes (`verify.merchant` re-checks DB membership).\n\n**Method / URL:** `GET /api/v0/merchant/{{merchant_id}}`\n\nThe `features` array includes `inventory_recipe` only when the merchant has inventory enabled and both `FEATURE_INVENTORY` and `FEATURE_INVENTORY_RECIPE` are enabled."
+            "description": "**Purpose:** Get the merchant's own profile/settings (name, address, schedule, tax, feature toggles).\n\n**Auth required:** Yes (`verify.merchant` re-checks DB membership).\n\n**Method / URL:** `GET /api/v0/merchant/{{merchant_id}}`\n\nThe `features` array includes `inventory_recipe` only when the merchant has inventory enabled and both `FEATURE_INVENTORY` and `FEATURE_INVENTORY_RECIPE` are enabled.\n\nThe response contains the profile in `data`. Schedule entries are grouped by weekday. An unscheduled merchant returns `schedule: []`.\n\nUse the IDs in `data.cuisines` and `data.restaurant_types` to preselect saved choices. Each field is an array of `{id, name}` objects and is empty when the merchant has no selections."
           },
-          "response": [],
+          "response": [
+            {
+              "name": "Get Merchant Profile",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"2d7ec82e-16e0-4374-bfe2-a824dbe529c9\",\n    \"name\": \"Soeat Demo Kitchen\",\n    \"slug\": \"soeat-demo-kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"logo_url\": \"https://example.com/merchant-logo.jpg\",\n    \"cover_url\": \"https://example.com/merchant-cover.jpg\",\n    \"address\": {\n      \"address\": \"Jl. Sudirman No. 1\",\n      \"province\": \"DKI Jakarta\",\n      \"city\": \"Jakarta Selatan\",\n      \"district\": \"Setiabudi\",\n      \"village\": \"Karet\",\n      \"postcode\": \"12920\",\n      \"lat\": -6.2088,\n      \"lng\": 106.8456\n    },\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      }\n    ],\n    \"has_schedule\": true,\n    \"schedule\": {\n      \"monday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ],\n      \"tuesday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ]\n    },\n    \"features\": [\n      \"dine_in\",\n      \"takeaway\",\n      \"delivery\",\n      \"pos\"\n    ],\n    \"created_at\": \"2026-11-27T09:00:00+07:00\",\n    \"updated_at\": \"2026-11-27T09:30:00+07:00\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -2037,7 +2663,7 @@
                 "{{merchant_id}}"
               ]
             },
-            "description": "**Purpose:** Update merchant profile settings.\n\n**Auth required:** Yes.\n\n**Body (all `sometimes`):** `name` (string, max:255), `description`, `phone` (max:20), `email` (email, max:255), `website` (url, max:255), `terms`, booleans `dine_in`/`takeaway`/`delivery`/`tax_is_enable`/`charge_app_payment_fee_to_customer`, `tax_name` (max:100), `tax_value` (numeric 0-100), `schedule[]` (full replace array of `{day_of_week (in:monday..sunday), open_time (H:i), close_time (H:i, after open_time)}`), `address.{address,province,city,district,village,postcode,lat (-90..90),lng (-180..180)}`.\n\n**Error response (422):** validation error, e.g. `close_time` before `open_time`.",
+            "description": "**Purpose:** Update merchant profile settings.\n\n**Auth required:** Yes.\n\n**Body (all `sometimes`):** `name` (string, max:255), `description`, `phone` (max:20), `email` (email, max:255), `website` (url, max:255), `terms`, booleans `dine_in`/`takeaway`/`delivery`/`tax_is_enable`/`charge_app_payment_fee_to_customer`, `tax_name` (max:100), `tax_value` (numeric 0-100), `schedule[]` (full replace array of `{day_of_week (in:monday..sunday), open_time (H:i), close_time (H:i, different from open_time)}`), `address.{address,province,city,district,village,postcode,lat (-90..90),lng (-180..180)}`.\n\n**Error response (422):** validation error, e.g. identical opening and closing times. Earlier closing times represent overnight hours.\n\nOptional `cuisine_ids` and `restaurant_type_ids` replace their respective selections when supplied. Each supplied list requires at least one distinct UUID from the profile options endpoint. Omitted lists keep their current selections.",
             "body": {
               "mode": "raw",
               "raw": "{\n    \"name\": \"Soeat Demo Kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"schedule\": [\n        {\n            \"day_of_week\": \"monday\",\n            \"open_time\": \"09:00\",\n            \"close_time\": \"21:00\"\n        },\n        {\n            \"day_of_week\": \"tuesday\",\n            \"open_time\": \"09:00\",\n            \"close_time\": \"21:00\"\n        }\n    ],\n    \"address\": {\n        \"address\": \"Jl. Sudirman No. 1\",\n        \"province\": \"DKI Jakarta\",\n        \"city\": \"Jakarta Selatan\",\n        \"district\": \"Setiabudi\",\n        \"village\": \"Karet\",\n        \"postcode\": \"12920\",\n        \"lat\": -6.2088,\n        \"lng\": 106.8456\n    }\n}",
@@ -2048,7 +2674,181 @@
               }
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "Update Merchant Profile",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Profile updated successfully\",\n  \"data\": {\n    \"id\": \"2d7ec82e-16e0-4374-bfe2-a824dbe529c9\",\n    \"name\": \"Soeat Demo Kitchen\",\n    \"slug\": \"soeat-demo-kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"logo_url\": \"https://example.com/merchant-logo.jpg\",\n    \"cover_url\": \"https://example.com/merchant-cover.jpg\",\n    \"address\": {\n      \"address\": \"Jl. Sudirman No. 1\",\n      \"province\": \"DKI Jakarta\",\n      \"city\": \"Jakarta Selatan\",\n      \"district\": \"Setiabudi\",\n      \"village\": \"Karet\",\n      \"postcode\": \"12920\",\n      \"lat\": -6.2088,\n      \"lng\": 106.8456\n    },\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      }\n    ],\n    \"has_schedule\": true,\n    \"schedule\": {\n      \"monday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ],\n      \"tuesday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ]\n    },\n    \"features\": [\n      \"dine_in\",\n      \"takeaway\",\n      \"delivery\",\n      \"pos\"\n    ],\n    \"created_at\": \"2026-11-27T09:00:00+07:00\",\n    \"updated_at\": \"2026-11-27T09:30:00+07:00\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is successful\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code < 300) {",
+                  "    pm.test(\"Response envelope has success:true\", function () {",
+                  "        const json = pm.response.json();",
+                  "        pm.expect(json.success).to.eql(true);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Merchant Profile Options",
+          "id": "req-23",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/profile/options",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "profile",
+                "options"
+              ]
+            },
+            "description": "Returns the available cuisines and restaurant types for the profile editor. Use the profile response to preselect the merchant’s saved values."
+          },
+          "response": [
+            {
+              "name": "Available cuisines and restaurant types",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      },\n      {\n        \"id\": \"ab81701d-c86c-4fd7-883e-6482261a566c\",\n        \"name\": \"Japanese\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      },\n      {\n        \"id\": \"3eb581ba-ddae-414f-9cd6-67946d9373e1\",\n        \"name\": \"Restaurant\"\n      }\n    ]\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is successful\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code < 300) {",
+                  "    pm.test(\"Response envelope has success:true\", function () {",
+                  "        const json = pm.response.json();",
+                  "        pm.expect(json.success).to.eql(true);",
+                  "    });",
+                  "}",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    const options = pm.response.json().data;",
+                  "    if (!pm.variables.get(\"cuisine_id\") && options.cuisines.length) {",
+                  "        pm.environment.set(\"cuisine_id\", options.cuisines[0].id);",
+                  "    }",
+                  "    if (!pm.variables.get(\"restaurant_type_id\") && options.restaurant_types.length) {",
+                  "        pm.environment.set(\"restaurant_type_id\", options.restaurant_types[0].id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Merchant Cuisines and Restaurant Types",
+          "id": "req-24",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}"
+              ]
+            },
+            "description": "Replaces the supplied cuisine and restaurant type selections. Run Get Merchant Profile Options or set both ID variables first. Omit either field to keep its existing selection.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cuisine_ids\": [\n    \"{{cuisine_id}}\"\n  ],\n  \"restaurant_type_ids\": [\n    \"{{restaurant_type_id}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Updated profile and selections",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Profile updated successfully\",\n  \"data\": {\n    \"id\": \"2d7ec82e-16e0-4374-bfe2-a824dbe529c9\",\n    \"name\": \"Soeat Demo Kitchen\",\n    \"slug\": \"soeat-demo-kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"logo_url\": \"https://example.com/merchant-logo.jpg\",\n    \"cover_url\": \"https://example.com/merchant-cover.jpg\",\n    \"address\": {\n      \"address\": \"Jl. Sudirman No. 1\",\n      \"province\": \"DKI Jakarta\",\n      \"city\": \"Jakarta Selatan\",\n      \"district\": \"Setiabudi\",\n      \"village\": \"Karet\",\n      \"postcode\": \"12920\",\n      \"lat\": -6.2088,\n      \"lng\": 106.8456\n    },\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      }\n    ],\n    \"has_schedule\": true,\n    \"schedule\": {\n      \"monday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ],\n      \"tuesday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ]\n    },\n    \"features\": [\n      \"dine_in\",\n      \"takeaway\",\n      \"delivery\",\n      \"pos\"\n    ],\n    \"created_at\": \"2026-11-27T09:00:00+07:00\",\n    \"updated_at\": \"2026-11-27T09:30:00+07:00\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -2110,7 +2910,22 @@
               ]
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "Upload Merchant Logo",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Merchant logo uploaded successfully\",\n  \"data\": {\n    \"id\": \"2d7ec82e-16e0-4374-bfe2-a824dbe529c9\",\n    \"name\": \"Soeat Demo Kitchen\",\n    \"slug\": \"soeat-demo-kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"logo_url\": \"https://example.com/merchant-logo.jpg\",\n    \"cover_url\": \"https://example.com/merchant-cover.jpg\",\n    \"address\": {\n      \"address\": \"Jl. Sudirman No. 1\",\n      \"province\": \"DKI Jakarta\",\n      \"city\": \"Jakarta Selatan\",\n      \"district\": \"Setiabudi\",\n      \"village\": \"Karet\",\n      \"postcode\": \"12920\",\n      \"lat\": -6.2088,\n      \"lng\": 106.8456\n    },\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      }\n    ],\n    \"has_schedule\": true,\n    \"schedule\": {\n      \"monday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ],\n      \"tuesday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ]\n    },\n    \"features\": [\n      \"dine_in\",\n      \"takeaway\",\n      \"delivery\",\n      \"pos\"\n    ],\n    \"created_at\": \"2026-11-27T09:00:00+07:00\",\n    \"updated_at\": \"2026-11-27T09:30:00+07:00\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -2172,7 +2987,22 @@
               ]
             }
           },
-          "response": [],
+          "response": [
+            {
+              "name": "Upload Merchant Cover",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Merchant cover uploaded successfully\",\n  \"data\": {\n    \"id\": \"2d7ec82e-16e0-4374-bfe2-a824dbe529c9\",\n    \"name\": \"Soeat Demo Kitchen\",\n    \"slug\": \"soeat-demo-kitchen\",\n    \"description\": \"Authentic Indonesian street food, made fresh daily.\",\n    \"phone\": \"081234567890\",\n    \"email\": \"contact@soeatdemo.id\",\n    \"website\": \"https://soeatdemo.id\",\n    \"terms\": \"Orders cannot be cancelled once in process.\",\n    \"dine_in\": true,\n    \"takeaway\": true,\n    \"delivery\": true,\n    \"tax_is_enable\": true,\n    \"tax_name\": \"PPN\",\n    \"tax_value\": 10,\n    \"charge_app_payment_fee_to_customer\": false,\n    \"logo_url\": \"https://example.com/merchant-logo.jpg\",\n    \"cover_url\": \"https://example.com/merchant-cover.jpg\",\n    \"address\": {\n      \"address\": \"Jl. Sudirman No. 1\",\n      \"province\": \"DKI Jakarta\",\n      \"city\": \"Jakarta Selatan\",\n      \"district\": \"Setiabudi\",\n      \"village\": \"Karet\",\n      \"postcode\": \"12920\",\n      \"lat\": -6.2088,\n      \"lng\": 106.8456\n    },\n    \"cuisines\": [\n      {\n        \"id\": \"0819e3ce-704e-446c-b91c-a794af251f7d\",\n        \"name\": \"Indonesian\"\n      }\n    ],\n    \"restaurant_types\": [\n      {\n        \"id\": \"1399aefd-ea24-4657-acd4-f6126f2bb701\",\n        \"name\": \"Cafe\"\n      }\n    ],\n    \"has_schedule\": true,\n    \"schedule\": {\n      \"monday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ],\n      \"tuesday\": [\n        {\n          \"open\": \"09:00\",\n          \"close\": \"21:00\"\n        }\n      ]\n    },\n    \"features\": [\n      \"dine_in\",\n      \"takeaway\",\n      \"delivery\",\n      \"pos\"\n    ],\n    \"created_at\": \"2026-11-27T09:00:00+07:00\",\n    \"updated_at\": \"2026-11-27T09:30:00+07:00\"\n  }\n}"
+            }
+          ],
           "event": [
             {
               "listen": "test",
@@ -2195,6 +3025,448 @@
                   "}"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Delivery Settings",
+          "description": "Configure courier choices and coverage for a merchant with delivery enabled. Owners and managers can change settings.",
+          "item": [
+            {
+              "name": "Get Delivery Settings",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});",
+                      "",
+                      "if (pm.response.code === 200 && !pm.variables.get(\"courier_id\")) {",
+                      "    const courier = pm.response.json().data.available_couriers[0];",
+                      "    if (courier) pm.environment.set(\"courier_id\", courier.id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-settings",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-settings"
+                  ]
+                },
+                "description": "Returns the internal courier flag, selected external courier IDs, and available external couriers. This request initializes the example courier ID from the available list."
+              },
+              "response": [
+                {
+                  "name": "Get Delivery Settings",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": {\n    \"uses_internal_courier\": true,\n    \"courier_ids\": [\n      \"cfe68c8b-9541-46b6-9db7-b4d0954e05bc\"\n    ],\n    \"available_couriers\": [\n      {\n        \"id\": \"cfe68c8b-9541-46b6-9db7-b4d0954e05bc\",\n        \"name\": \"Example Courier\",\n        \"service_name\": \"Same Day\",\n        \"provider\": \"biteship\"\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Update Delivery Settings",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-settings",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-settings"
+                  ]
+                },
+                "description": "Updates the supplied settings. Send an empty courier_ids array to clear external selections. Omit courier_ids to keep the selection. Set uses_internal_courier to enable or disable the store courier.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"uses_internal_courier\": true,\n  \"courier_ids\": [\n    \"{{courier_id}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Update Delivery Settings",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": {\n    \"uses_internal_courier\": true,\n    \"courier_ids\": [\n      \"cfe68c8b-9541-46b6-9db7-b4d0954e05bc\"\n    ],\n    \"available_couriers\": [\n      {\n        \"id\": \"cfe68c8b-9541-46b6-9db7-b4d0954e05bc\",\n        \"name\": \"Example Courier\",\n        \"service_name\": \"Same Day\",\n        \"provider\": \"biteship\"\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "List Delivery Zones",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-zones",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-zones"
+                  ]
+                },
+                "description": "Returns this merchant’s zones in ascending order by minimum radius, including inactive zones."
+              },
+              "response": [
+                {
+                  "name": "List Delivery Zones",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": \"9dda4161-6ab6-4f4c-a8e2-a11458b0b7d6\",\n      \"name\": \"Central coverage\",\n      \"min_radius_km\": 0,\n      \"max_radius_km\": 5.5,\n      \"base_fee\": 12000,\n      \"max_weight_grams\": 2000,\n      \"weight_surcharge_per_100g\": 500,\n      \"max_volume_cm3\": null,\n      \"dimension_surcharge\": null,\n      \"active\": true\n    }\n  ]\n}"
+                }
+              ]
+            },
+            {
+              "name": "Create Delivery Zone",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 201 and indicates success', function () {",
+                      "    pm.response.to.have.status(201);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});",
+                      "",
+                      "if (pm.response.code === 201) {",
+                      "    pm.environment.set(\"delivery_zone_id\", pm.response.json().data.id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-zones",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-zones"
+                  ]
+                },
+                "description": "Creates a coverage zone and saves its ID for the other zone requests. The maximum radius must exceed the minimum radius. Fees and surcharges use whole rupiah.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Central coverage\",\n  \"min_radius_km\": 0,\n  \"max_radius_km\": 5.5,\n  \"base_fee\": 12000,\n  \"max_weight_grams\": 2000,\n  \"weight_surcharge_per_100g\": 500,\n  \"max_volume_cm3\": null,\n  \"dimension_surcharge\": null,\n  \"active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Create Delivery Zone",
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"9dda4161-6ab6-4f4c-a8e2-a11458b0b7d6\",\n    \"name\": \"Central coverage\",\n    \"min_radius_km\": 0,\n    \"max_radius_km\": 5.5,\n    \"base_fee\": 12000,\n    \"max_weight_grams\": 2000,\n    \"weight_surcharge_per_100g\": 500,\n    \"max_volume_cm3\": null,\n    \"dimension_surcharge\": null,\n    \"active\": true\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Get Delivery Zone",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-zones/{{delivery_zone_id}}",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-zones",
+                    "{{delivery_zone_id}}"
+                  ]
+                },
+                "description": "Returns the selected zone for this merchant."
+              },
+              "response": [
+                {
+                  "name": "Get Delivery Zone",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"9dda4161-6ab6-4f4c-a8e2-a11458b0b7d6\",\n    \"name\": \"Central coverage\",\n    \"min_radius_km\": 0,\n    \"max_radius_km\": 5.5,\n    \"base_fee\": 12000,\n    \"max_weight_grams\": 2000,\n    \"weight_surcharge_per_100g\": 500,\n    \"max_volume_cm3\": null,\n    \"dimension_surcharge\": null,\n    \"active\": true\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Update Delivery Zone",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-zones/{{delivery_zone_id}}",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-zones",
+                    "{{delivery_zone_id}}"
+                  ]
+                },
+                "description": "Updates the supplied fields. Send both radii together when changing coverage. Send null to clear an optional limit or surcharge.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"min_radius_km\": 0,\n  \"max_radius_km\": 7,\n  \"base_fee\": 14000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Update Delivery Zone",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": \"9dda4161-6ab6-4f4c-a8e2-a11458b0b7d6\",\n    \"name\": \"Central coverage\",\n    \"min_radius_km\": 0,\n    \"max_radius_km\": 7,\n    \"base_fee\": 14000,\n    \"max_weight_grams\": 2000,\n    \"weight_surcharge_per_100g\": 500,\n    \"max_volume_cm3\": null,\n    \"dimension_surcharge\": null,\n    \"active\": true\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Delete Delivery Zone",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Response is 200 and indicates success', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().success).to.eql(true);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/delivery-zones/{{delivery_zone_id}}",
+                  "host": [
+                    "{{api_base_url}}"
+                  ],
+                  "path": [
+                    "v0",
+                    "merchant",
+                    "{{merchant_id}}",
+                    "delivery-zones",
+                    "{{delivery_zone_id}}"
+                  ]
+                },
+                "description": "Removes the selected zone from the merchant’s delivery coverage."
+              },
+              "response": [
+                {
+                  "name": "Delete Delivery Zone",
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "cookie": [],
+                  "body": "{\n  \"success\": true\n}"
+                }
+              ]
             }
           ]
         }

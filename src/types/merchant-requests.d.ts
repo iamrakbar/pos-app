@@ -183,7 +183,7 @@ declare namespace App.Requests.Merchant.Checkout {
             name?: string;
             email?: string | null;
             phone?: string | null;
-        };
+        } | null;
         customer_id?: string | null;
         order_type: "dine-in" | "takeaway";
         table_id?: string | null;
@@ -394,6 +394,32 @@ declare namespace App.Requests.Merchant.Product {
     };
 }
 declare namespace App.Requests.Merchant.Profile {
+    export type StoreDeliveryZoneRequest = {
+        name: string;
+        min_radius_km: number;
+        max_radius_km: number;
+        base_fee: number;
+        max_weight_grams?: number | null;
+        weight_surcharge_per_100g?: number | null;
+        max_volume_cm3?: number | null;
+        dimension_surcharge?: number | null;
+        active?: boolean;
+    };
+    export type UpdateDeliverySettingsRequest = {
+        uses_internal_courier?: boolean;
+        courier_ids?: string[];
+    };
+    export type UpdateDeliveryZoneRequest = {
+        name?: string;
+        min_radius_km?: number;
+        max_radius_km?: number;
+        base_fee?: number;
+        max_weight_grams?: number | null;
+        weight_surcharge_per_100g?: number | null;
+        max_volume_cm3?: number | null;
+        dimension_surcharge?: number | null;
+        active?: boolean;
+    };
     export type UpdateMerchantProfileRequest = {
         name?: string;
         description?: string | null;
@@ -401,6 +427,8 @@ declare namespace App.Requests.Merchant.Profile {
         email?: string | null;
         website?: string | null;
         terms?: string | null;
+        cuisine_ids?: string[];
+        restaurant_type_ids?: string[];
         dine_in?: boolean;
         takeaway?: boolean;
         delivery?: boolean;

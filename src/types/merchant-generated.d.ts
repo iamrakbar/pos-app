@@ -7,7 +7,7 @@ required: boolean;
 multiple: boolean;
 min: number;
 max: number;
-options: App.Data.Merchant.AddOn.OptionData[];
+options: Array<App.Data.Merchant.AddOn.OptionData>;
 options_count: number;
 created_at: string;
 updated_at: string;
@@ -164,9 +164,9 @@ pickup_time: string | null;
 payment_id: string;
 payment: App.Data.Merchant.Order.OrderPaymentData;
 notes: string | null;
-products: App.Data.Merchant.Checkout.CheckoutProductData[];
+products: Array<App.Data.Merchant.Checkout.CheckoutProductData>;
 pricing: App.Data.Merchant.Checkout.CheckoutPricingData;
-coupons: App.Data.Merchant.Checkout.CheckoutCouponData[];
+coupons: Array<App.Data.Merchant.Checkout.CheckoutCouponData>;
 payment_details: App.Data.Merchant.Order.OrderPaymentDetailsData;
 created_at: string;
 };
@@ -185,7 +185,7 @@ label: string;
 };
 export type CheckoutPricingData = {
 subtotal: number;
-fees: App.Data.Merchant.Checkout.CheckoutPricingFeeData[];
+fees: Array<App.Data.Merchant.Checkout.CheckoutPricingFeeData>;
 total: number;
 };
 export type CheckoutPricingFeeData = {
@@ -199,7 +199,7 @@ name: string;
 price: number;
 qty: number;
 notes: string | null;
-add_ons: App.Data.Merchant.Order.OrderProductAddOnData[];
+add_ons: Array<App.Data.Merchant.Order.OrderProductAddOnData>;
 subtotal: number;
 };
 export type CheckoutTableData = {
@@ -246,8 +246,8 @@ orders_today: number;
 revenue_today: number;
 pending_orders: number;
 completed_orders: number;
-orders_chart: { date: string; count: number }[];
-best_sellers: { product_id: string; name: string; qty_sold: number; revenue: number }[];
+orders_chart: Array<{ date: string; count: number }>;
+best_sellers: Array<{ product_id: string; name: string; qty_sold: number; revenue: number }>;
 period: { start: string; end: string };
 };
 }
@@ -270,7 +270,7 @@ expires_at: string;
 current_attempt_id: string | null;
 requires_provider_cancellation: boolean;
 cancellation_charge_known: boolean;
-options: App.Data.Merchant.Delivery.CourierChangeOptionData[];
+options: Array<App.Data.Merchant.Delivery.CourierChangeOptionData>;
 };
 export type CourierChangeStateData = {
 operation_id: string;
@@ -279,6 +279,12 @@ error_code: string | null;
 expires_at: string | null;
 estimated_merchant_adjustment: number | null;
 actual_merchant_adjustment: number;
+};
+export type DeliveryCourierOptionData = {
+id: string;
+name: string;
+service_name: string;
+provider: string;
 };
 export type DeliveryDetailData = {
 waybill_id: string | null;
@@ -292,6 +298,11 @@ address: any[] | null;
 delivery_fee: number;
 courier_change: App.Data.Merchant.Delivery.CourierChangeStateData | null;
 };
+export type DeliverySettingsData = {
+uses_internal_courier: boolean;
+courier_ids: string[];
+available_couriers: Array<App.Data.Merchant.Delivery.DeliveryCourierOptionData>;
+};
 export type DeliveryTrackingData = {
 order_id: string;
 order_code: string;
@@ -301,6 +312,18 @@ dispatched_at: string | null;
 courier: any[] | null;
 driver: any[] | null;
 tracking_history: any[];
+};
+export type DeliveryZoneData = {
+id: string;
+name: string;
+min_radius_km: number;
+max_radius_km: number;
+base_fee: number;
+max_weight_grams: number | null;
+weight_surcharge_per_100g: number | null;
+max_volume_cm3: number | null;
+dimension_surcharge: number | null;
+active: boolean;
 };
 export type DispatchDeliveryData = {
 order_id: string;
@@ -447,7 +470,7 @@ failure_reason: string | null;
 created_at: string;
 processed_at: string | null;
 failed_at: string | null;
-movements: App.Data.Merchant.Inventory.InventoryMovementData[] | null;
+movements: Array<App.Data.Merchant.Inventory.InventoryMovementData> | null;
 };
 export type InventoryOverviewData = {
 low_stock_ingredient_count: number;
@@ -464,7 +487,7 @@ product_id: string;
 inventory_mode: 'unlimited' | 'manual' | 'recipe';
 has_recipe: boolean;
 estimated_unit_cogs: number;
-ingredients: App.Data.Merchant.Inventory.RecipeIngredientData[];
+ingredients: Array<App.Data.Merchant.Inventory.RecipeIngredientData>;
 };
 export type RecipeIngredientData = {
 ingredient_id: string;
@@ -508,7 +531,7 @@ declare namespace App.Data.Merchant.Order {
 export type KitchenTicketAddOnData = {
 id: string;
 name: string;
-options: App.Data.Merchant.Order.KitchenTicketOptionData[];
+options: Array<App.Data.Merchant.Order.KitchenTicketOptionData>;
 };
 export type KitchenTicketData = {
 id: string;
@@ -531,7 +554,7 @@ total: number;
 products_count: number;
 order_type: string;
 order_status: App.Data.Merchant.Order.KitchenTicketOrderStatusData;
-products: App.Data.Merchant.Order.KitchenTicketProductData[];
+products: Array<App.Data.Merchant.Order.KitchenTicketProductData>;
 created_at: string;
 };
 export type KitchenTicketOrderStatusData = {
@@ -547,7 +570,7 @@ product_id: string;
 name: string;
 qty: number;
 notes: string | null;
-add_ons: App.Data.Merchant.Order.KitchenTicketAddOnData[];
+add_ons: Array<App.Data.Merchant.Order.KitchenTicketAddOnData>;
 };
 export type KitchenTicketStatusData = {
 value: string;
@@ -571,7 +594,7 @@ cancellation_reason_code: string | null;
 kitchen_ticket: App.Data.Merchant.Order.OrderKitchenTicketData | null;
 payment_status: App.Data.Merchant.Order.OrderPaymentStatusDetailData;
 notes: string | null;
-products: App.Data.Merchant.Order.OrderProductData[];
+products: Array<App.Data.Merchant.Order.OrderProductData>;
 subtotal: number;
 tax: App.Data.Merchant.Order.OrderTaxData;
 delivery_fee: App.Data.Merchant.Order.OrderDeliveryFeeData | null;
@@ -694,7 +717,7 @@ is_successful: boolean;
 export type OrderProductAddOnData = {
 id: string;
 name: string;
-options: App.Data.Merchant.Order.OrderProductOptionData[];
+options: Array<App.Data.Merchant.Order.OrderProductOptionData>;
 };
 export type OrderProductData = {
 product_id: string;
@@ -703,7 +726,7 @@ price: number;
 discount: App.Data.Merchant.Order.OrderProductDiscountData | null;
 qty: number;
 notes: string | null;
-add_ons: App.Data.Merchant.Order.OrderProductAddOnData[];
+add_ons: Array<App.Data.Merchant.Order.OrderProductAddOnData>;
 subtotal: number;
 };
 export type OrderProductDiscountData = {
@@ -844,7 +867,7 @@ min: number;
 max: number;
 required: boolean;
 multiple: boolean;
-options: App.Data.Merchant.Product.ProductOptionData[];
+options: Array<App.Data.Merchant.Product.ProductOptionData>;
 };
 export type ProductCategoryData = {
 id: string;
@@ -868,7 +891,7 @@ active: boolean;
 image: App.Data.Merchant.Product.ProductImageData;
 category: App.Data.Merchant.Product.ProductCategoryData | null;
 discount: App.Data.Merchant.Product.ProductDiscountData | null;
-add_ons: App.Data.Merchant.Product.ProductAddOnData[];
+add_ons: Array<App.Data.Merchant.Product.ProductAddOnData>;
 created_at: string;
 updated_at: string;
 };
@@ -903,6 +926,10 @@ postcode: string | null;
 lat: number | null;
 lng: number | null;
 };
+export type MerchantProfileClassificationData = {
+id: string;
+name: string;
+};
 export type MerchantProfileData = {
 id: string;
 name: string;
@@ -922,11 +949,17 @@ charge_app_payment_fee_to_customer: boolean;
 logo_url: string | null;
 cover_url: string | null;
 address: App.Data.Merchant.Profile.MerchantAddressData | null;
+cuisines: Array<App.Data.Merchant.Profile.MerchantProfileClassificationData>;
+restaurant_types: Array<App.Data.Merchant.Profile.MerchantProfileClassificationData>;
 has_schedule: boolean;
-schedule: Record<string, { open: string; close: string }[]>;
-features: ('dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe')[];
+schedule: Record<string, Array<{ open: string; close: string }>> | [];
+features: Array<'dine_in' | 'takeaway' | 'delivery' | 'pos' | 'users' | 'customers' | 'galleries' | 'review' | 'discount' | 'coupon' | 'cancellation' | 'rejection' | 'kds' | 'inventory' | 'inventory_recipe'>;
 created_at: string;
 updated_at: string;
+};
+export type MerchantProfileOptionsData = {
+cuisines: Array<App.Data.Merchant.Profile.MerchantProfileClassificationData>;
+restaurant_types: Array<App.Data.Merchant.Profile.MerchantProfileClassificationData>;
 };
 }
 declare namespace App.Data.Merchant.Readiness {
@@ -938,7 +971,7 @@ ready: boolean;
 accepting_orders: boolean;
 progress: { completed: number; total: number; percentage: number };
 channels: { dine_in: boolean; takeaway: boolean; delivery: boolean };
-issues: App.Data.Merchant.Readiness.MerchantReadinessIssueData[];
+issues: Array<App.Data.Merchant.Readiness.MerchantReadinessIssueData>;
 checked_at: string;
 };
 export type MerchantReadinessIssueData = {
