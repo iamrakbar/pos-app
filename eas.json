@@ -27,6 +27,17 @@
         "APP_VARIANT": "preview"
       }
     },
+    "preview-app-bundle": {
+      "autoIncrement": true,
+      "environment": "preview",
+      "channel": "preview",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "APP_VARIANT": "preview"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production",
