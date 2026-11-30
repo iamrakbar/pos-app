@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { defaultMerchant } from "@/utils/default-merchant";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -32,8 +33,10 @@ type AuthState = {
   updateActiveMerchant: (patch: Partial<Merchant>) => void;
 };
 
-let queryClientRef: { clear: () => void } | null = null;
-export function setQueryClientRef(client: { clear: () => void }) {
+let queryClientRef: Pick<QueryClient, "clear" | "cancelQueries" | "removeQueries"> | null = null;
+export function setQueryClientRef(
+  client: Pick<QueryClient, "clear" | "cancelQueries" | "removeQueries">
+) {
   queryClientRef = client;
 }
 
@@ -127,6 +130,10 @@ export const useAuth = create<AuthState>()(
         if (state.user && state.user.id !== payload.user.id) {
           state.logout();
           return;
+        }
+        if (state.user?.role !== payload.user.role) {
+          void queryClientRef?.cancelQueries({ queryKey: ["finance"] });
+          queryClientRef?.removeQueries({ queryKey: ["finance"] });
         }
         const activeMerchant = defaultMerchant(payload.merchants, state.merchantId);
         if (state.merchantId && !activeMerchant) clearAccountData();

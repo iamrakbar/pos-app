@@ -47,6 +47,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="updates" options={{ title: t("navigation.appUpdates") }} />
       <Stack.Screen name="notifications" options={{ title: t("settings.notifications") }} />
       <Stack.Screen name="billing" options={{ title: t("billing.title") }} />
+      <Stack.Screen name="finance" options={{ headerShown: false }} />
       <Stack.Screen name="payments" options={{ title: t("settings.payments") }} />
       <Stack.Screen name="categories" options={{ headerShown: false }} />
       <Stack.Screen

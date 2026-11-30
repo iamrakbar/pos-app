@@ -306,3 +306,28 @@ test("late 401 waits for an in-flight replacement to finish secure persistence",
   await request;
   expect(retries).toBe(1);
 });
+
+test("caller cancellation aborts finance transport without replaying the write", async () => {
+  let calls = 0;
+  const h = harness((_path, init) => {
+    calls++;
+    return new Promise((_resolve, reject) => {
+      init.signal?.addEventListener(
+        "abort",
+        () => reject(new DOMException("Aborted", "AbortError")),
+        { once: true }
+      );
+    });
+  });
+  const controller = new AbortController();
+  const request = h.request("/merchant/payouts", {
+    method: "POST",
+    signal: controller.signal,
+    headers: { "Idempotency-Key": "same-confirmed-intent" },
+  });
+  controller.abort();
+  await expect(request).rejects.toMatchObject({ code: "REQUEST_CANCELLED", status: 0 });
+  expect(calls).toBe(1);
+  expect(h.rotations).toBe(0);
+  expect(h.logouts).toBe(0);
+});

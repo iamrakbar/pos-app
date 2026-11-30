@@ -267,6 +267,7 @@ declare namespace App.Requests.Merchant.Finance {
     };
     export type ValidateBeneficiaryRequest = {
         disbursement_id: string;
+        confirmed_total_debit: number;
         account_number: string;
     };
 }

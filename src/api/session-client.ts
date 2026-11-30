@@ -6,6 +6,7 @@ export type RequestOptions = {
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
   auth?: boolean;
+  signal?: AbortSignal;
   headers?: Record<string, string>;
 };
 type Session = { token: string | null; sessionVersion: number; merchantId: string | null };
@@ -51,6 +52,9 @@ export function createSessionClient(deps: Dependencies) {
     if (opts.body !== undefined && !form) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    opts.signal?.addEventListener("abort", abort, { once: true });
+    if (opts.signal?.aborted) controller.abort();
     const timeout = setTimeout(() => controller.abort(), deps.timeoutMs);
     try {
       const response = await deps.fetch(url.toString(), {
@@ -81,6 +85,8 @@ export function createSessionClient(deps: Dependencies) {
       return json;
     } catch (error) {
       if (error instanceof ApiError) throw error;
+      if (opts.signal?.aborted)
+        throw new ApiError({ status: 0, code: "REQUEST_CANCELLED", message: "Request cancelled" });
       deps.network(false);
       throw new ApiError({
         status: 0,
@@ -89,6 +95,7 @@ export function createSessionClient(deps: Dependencies) {
       });
     } finally {
       clearTimeout(timeout);
+      opts.signal?.removeEventListener("abort", abort);
     }
   }
 

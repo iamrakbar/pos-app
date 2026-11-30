@@ -1,3 +1,4 @@
+import { canAccessFinance } from "@/api/endpoints/finance";
 import type AppIcon from "@/components/common/app-icon";
 import SignOutButton from "@/components/common/sign-out-button";
 import NavigationFrameRow from "@/components/common/navigation-frame-row";
@@ -26,6 +27,7 @@ export default function SettingsScreen(): JSX.Element {
   const router = useRouter();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const themeColorMuted = useCSSVariable("--color-muted-foreground") as string;
+  const financeAllowed = useAuth((s) => canAccessFinance(s.user?.role));
   const logout = useAuth((s) => s.logout);
   const activeMerchant = useAuth((s) => s.activeMerchant);
   const { data: merchantProfile } = useMerchantProfile();
@@ -94,6 +96,15 @@ export default function SettingsScreen(): JSX.Element {
       icon: AppIcons.cube,
       label: t("navigation.inventory"),
       description: t("navigation.descriptions.inventory"),
+    });
+  }
+  if (financeAllowed) {
+    storeItems.unshift({
+      id: "finance",
+      href: "/settings/finance",
+      icon: AppIcons.card,
+      label: t("finance.title"),
+      description: t("finance.description"),
     });
   }
   const printingItems: SettingsItem[] = [
