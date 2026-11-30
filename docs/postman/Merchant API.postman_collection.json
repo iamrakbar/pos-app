@@ -69,6 +69,51 @@
       "key": "restaurant_type_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "payout_idempotency_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "payout_original_response",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "verification_total_debit",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "disbursement_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "beneficiary_account_number",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "payout_method",
+      "value": "automatic_transfer",
+      "type": "string"
+    },
+    {
+      "key": "payout_balance_before",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "payout_balance_after",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "payout_status",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -7202,11 +7247,10 @@
     },
     {
       "name": "Finance",
-      "description": "Payout/withdrawal requests and beneficiary bank account management.\n\nPublic payout methods: automatic_transfer and manual_transfer. Read enabled methods from the balance or quote endpoint; hide the selector when exactly one method is available. Legacy automatic method input remains accepted during client migration, but responses use only public values.\n\nPublic exceptional statuses: processing (submission in progress) and under_review (transfer outcome being checked; funds remain reserved). Other values remain new, processed, rejected, cancelled, waiting_disbursement, awaiting_manual_transfer, and disbursed. Only disbursed means paid.\n\nreference_no is the SoEat payout ID. manual_transfer_reference is a bank reference exposed only after a manual payout is disbursed. Internal provider references and diagnostics are not exposed.\n\nPayout status broadcasts retain the payout envelope and use the same safe PayoutData object as the API. Clients should consume status.value/status.label and payout_method.value/payout_method.label. Frontend migration is deferred until the client update is ready; verify client compatibility before deploying this API contract change.",
+      "description": "Setup: choose an active disbursement_id from the bank directory and set beneficiary_account_number. Run create → verification quote → confirm/validate → balance → payout quote → create with a stable key. Set payout_method to each enabled method in turn. Check Reserved Payout Balance before admin processing. After admin processing, run Get Payout and Check Final Payout Balance on an isolated staging merchant. Replay is safe after terminal status. Run Delete Beneficiary only after completing the workflow. A full collection run stops at the final balance check until an admin resolves the payout.",
       "item": [
         {
-          "name": "Get Payout Quote",
-          "id": "payout-quote",
+          "name": "List Supported Payout Banks",
           "request": {
             "method": "GET",
             "header": [
@@ -7216,7 +7260,7 @@
               }
             ],
             "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/quote?beneficiary_id={{beneficiary_id}}&amount=100000&payout_method=automatic_transfer",
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries/banks",
               "host": [
                 "{{api_base_url}}"
               ],
@@ -7224,25 +7268,70 @@
                 "v0",
                 "merchant",
                 "{{merchant_id}}",
-                "payouts",
-                "quote"
-              ],
-              "query": [
-                {
-                  "key": "beneficiary_id",
-                  "value": "{{beneficiary_id}}"
-                },
-                {
-                  "key": "amount",
-                  "value": "100000"
-                },
-                {
-                  "key": "payout_method",
-                  "value": "automatic_transfer"
-                }
+                "beneficiaries",
+                "banks"
               ]
             },
-            "description": "Quote the selected payout method before submission. Returns available_methods, payout_method, fee, app_fee, total_debit, and payable_amount. Use manual_transfer to quote a manual payout. Disabled methods return 422. Requires merchant authentication."
+            "description": "Active bank directory for the bank picker. Works before any beneficiary exists. Returns disbursement id, name and code. Requires owner or manager membership."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Active bank directory returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const banks = pm.response.json().data;",
+                  "  pm.expect(banks).to.be.an('array');",
+                  "  banks.forEach(bank => pm.expect(bank).to.have.all.keys('id', 'name', 'code'));",
+                  "});",
+                  "if (pm.response.code === 200 && !pm.variables.get('disbursement_id')) {",
+                  "  const first = pm.response.json().data[0];",
+                  "  if (first) pm.collectionVariables.set('disbursement_id', first.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Beneficiary",
+          "id": "req-84",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "beneficiaries"
+              ]
+            },
+            "description": "**Purpose:** Save a validated bank account as a payout beneficiary.\n\n**Auth required:** Yes.\n\n**Body:** `disbursement_id` (required uuid, exists:disbursements); `account_number` (required, min:6, max:50, digits only, unique per merchant); `account_holder` (nullable, max:255); `is_default` (sometimes boolean).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"disbursement_id\": \"{{disbursement_id}}\",\n    \"account_number\": \"{{beneficiary_account_number}}\",\n    \"account_holder\": \"Owner Name\",\n    \"is_default\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "response": [],
           "event": [
@@ -7251,12 +7340,174 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Payout quote succeeds', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) {",
+                  "pm.test('Unverified beneficiary created', () => {",
+                  "  pm.response.to.have.status(201);",
                   "  const data = pm.response.json().data;",
-                  "  pm.test('Public payout method', () => pm.expect(data.payout_method.value).to.be.oneOf(['automatic_transfer', 'manual_transfer']));",
-                  "  pm.test('Fee quote includes total debit', () => pm.expect(data.total_debit).to.eql(100000 + data.fee + data.app_fee));",
-                  "  pm.test('Quote method uses public fields', () => pm.expect(Object.keys(data.payout_method)).to.have.members(['value', 'label']));",
+                  "  pm.expect(data.is_validated).to.eql(false);",
+                  "  pm.expect(data.disbursement_id).to.eql(pm.variables.get('disbursement_id'));",
+                  "  pm.collectionVariables.set('beneficiary_id', data.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Verification Quote",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries/verification-quote",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "beneficiaries",
+                "verification-quote"
+              ]
+            },
+            "description": "Fetch and display verification fee, app_fee, and total_debit in integer IDR before the merchant confirms bank verification. The confirmation must send confirmed_total_debit."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Verification fee disclosed', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const quote = pm.response.json().data;",
+                  "  pm.expect(quote.total_debit).to.eql(quote.fee + quote.app_fee);",
+                  "  pm.collectionVariables.set('verification_total_debit', quote.total_debit);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validate Beneficiary Account",
+          "id": "req-83",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries/validate",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "beneficiaries",
+                "validate"
+              ]
+            },
+            "description": "Create the beneficiary first, fetch Get Verification Quote, display fee + app_fee and total_debit, then confirm by sending confirmed_total_debit. Retries for the same account return the verified result without a second provider call or fee. 422 VERIFICATION_FEE_CHANGED requires a fresh quote and confirmation. INSUFFICIENT_BALANCE includes both fees. 409 VERIFICATION_RECONCILIATION_REQUIRED means the provider outcome is unresolved: contact support; retries will not call the provider. 503 VERIFICATION_RETRY_REQUIRED allows retrying the same account to finish accounting. Funds remain reserved until the attempt is accounted or reconciled.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"disbursement_id\": \"{{disbursement_id}}\",\n    \"account_number\": \"{{beneficiary_account_number}}\",\n    \"confirmed_total_debit\": {{verification_total_debit}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Confirmed account returned', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.account_holder).to.be.a('string').and.not.empty;",
+                  "  pm.expect(data.account_number).to.eql(pm.variables.get('beneficiary_account_number'));",
+                  "  pm.expect(data.disbursement_id).to.eql(pm.variables.get('disbursement_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Beneficiaries",
+          "id": "req-82",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "beneficiaries"
+              ]
+            },
+            "description": "**Purpose:** List registered bank account beneficiaries for payouts.\n\n**Auth required:** Yes.\n\n**Response is a plain unpaginated array**, `latest()` order, includes `disbursement` relation."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is successful\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
+                  "});",
+                  "",
+                  "pm.test(\"Response is JSON\", function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code < 300) {",
+                  "    pm.test(\"Response envelope has success:true\", function () {",
+                  "        const json = pm.response.json();",
+                  "        pm.expect(json.success).to.eql(true);",
+                  "    });",
+                  "}",
+                  "",
+                  "if (pm.response.code < 300) {",
+                  "    pm.test(\"Response data is a plain array (unpaginated)\", function () {",
+                  "        const json = pm.response.json();",
+                  "        pm.expect(json.data).to.be.an(\"array\");",
+                  "    });",
                   "}"
                 ]
               }
@@ -7300,20 +7551,308 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
+                  "pm.test('Finance balance uses integer IDR and public methods', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(Number.isInteger(data.payable_amount)).to.eql(true);",
+                  "  pm.expect(Number.isInteger(data.pending_amount)).to.eql(true);",
+                  "  data.available_payout_methods.forEach(method => pm.expect(method.value).to.be.oneOf(['automatic_transfer', 'manual_transfer']));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Payout Quote",
+          "id": "payout-quote",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/quote?beneficiary_id={{beneficiary_id}}&amount=100000&payout_method={{payout_method}}",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "payouts",
+                "quote"
+              ],
+              "query": [
+                {
+                  "key": "beneficiary_id",
+                  "value": "{{beneficiary_id}}"
+                },
+                {
+                  "key": "amount",
+                  "value": "100000"
+                },
+                {
+                  "key": "payout_method",
+                  "value": "{{payout_method}}"
+                }
+              ]
+            },
+            "description": "Quote the selected payout method before submission. Returns available_methods, payout_method, fee, app_fee, total_debit, and payable_amount. Use manual_transfer to quote a manual payout. Disabled methods return 422. Requires merchant authentication."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payout quote succeeds', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test('Public payout method', () => pm.expect(data.payout_method.value).to.be.oneOf(['automatic_transfer', 'manual_transfer']));",
+                  "  pm.test('Fee quote includes total debit', () => pm.expect(data.total_debit).to.eql(100000 + data.fee + data.app_fee));",
+                  "  pm.test('Quote method uses public fields', () => pm.expect(Object.keys(data.payout_method)).to.have.members(['value', 'label']));",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Payout",
+          "id": "req-81",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{payout_idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "payouts"
+              ]
+            },
+            "description": "Request a payout to a verified, active bank account. Owners and managers of this merchant can submit, including with an inactive subscription. Amounts are integer IDR; total debit includes amount + fee + app_fee. Requires beneficiary_id and amount >= 10000; payout_method is automatic_transfer or manual_transfer (optional when the default applies); notes is optional. Use a new Idempotency-Key for each intended payout and retain it for retries. Keys are scoped to merchant and payout operation and successful keys never expire. Repeating a key and payload returns the original 201 body with Idempotency-Replayed: true, even after terminal status; GET payout for current status. Changed payload returns 409 IDEMPOTENCY_KEY_REUSED. A failed request may be corrected and retried. 422 codes: BENEFICIARY_UNVERIFIED, BENEFICIARY_UNAVAILABLE, INSUFFICIENT_BALANCE (including fees), PAYOUT_METHOD_UNAVAILABLE, PAYOUT_IN_PROGRESS, or VALIDATION_ERROR. Missing/deleted/other-merchant destinations return 404 BENEFICIARY_UNAVAILABLE. Clear payout_idempotency_key before intentionally creating another payout.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"beneficiary_id\": \"{{beneficiary_id}}\",\n    \"amount\": 100000,\n    \"payout_method\": \"{{payout_method}}\",\n    \"notes\": \"Weekly withdrawal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('payout_idempotency_key')) {",
+                  "  pm.collectionVariables.set('payout_idempotency_key', pm.variables.replaceIn('{{$guid}}'));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payout accepted with complete fee reservation', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  const data = body.data;",
+                  "  pm.expect(data.status.value).to.eql('new');",
+                  "  pm.expect(data.payout_method.value).to.eql(pm.variables.get('payout_method'));",
+                  "  pm.expect(data.balance_after).to.eql(data.balance_before - data.amount - data.fee - data.app_fee);",
+                  "  pm.collectionVariables.set('payout_id', data.id);",
+                  "  pm.collectionVariables.set('payout_original_response', JSON.stringify(body));",
+                  "  pm.collectionVariables.set('payout_balance_before', data.balance_before);",
+                  "  pm.collectionVariables.set('payout_balance_after', data.balance_after);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay Payout Request",
+          "id": "req-81",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{payout_idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "payouts"
+              ]
+            },
+            "description": "Repeat the original payout body and key after a lost response, including after admin completion. Expects the original success; GET detail returns current status.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"beneficiary_id\": \"{{beneficiary_id}}\",\n    \"amount\": 100000,\n    \"payout_method\": \"{{payout_method}}\",\n    \"notes\": \"Weekly withdrawal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Original success replayed', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get('Idempotency-Replayed')).to.eql('true');",
+                  "  pm.expect(pm.response.json()).to.deep.eql(JSON.parse(pm.variables.get('payout_original_response')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check Reserved Payout Balance",
+          "id": "req-78",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/balance",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "payouts",
+                "balance"
+              ]
+            },
+            "description": "Run after Create Payout while no unrelated ledger activity occurs. Funds must remain reserved until resolved."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payout funds reconcile', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.payable_amount).to.eql(Number(pm.variables.get('payout_balance_after')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Payout",
+          "id": "req-80",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/{{payout_id}}",
+              "host": [
+                "{{api_base_url}}"
+              ],
+              "path": [
+                "v0",
+                "merchant",
+                "{{merchant_id}}",
+                "payouts",
+                "{{payout_id}}"
+              ]
+            },
+            "description": "**Purpose:** Get a single payout's status and disbursement details.\n\n**Auth required:** Yes."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payout exposes a public status and method', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.id).to.eql(pm.variables.get('payout_id'));",
+                  "  pm.expect(data.status.value).to.be.oneOf(['new', 'processed', 'rejected', 'cancelled', 'waiting_disbursement', 'awaiting_manual_transfer', 'processing', 'under_review', 'disbursed']);",
+                  "  pm.expect(data.payout_method.value).to.be.oneOf(['automatic_transfer', 'manual_transfer']);",
+                  "  if (data.payout_method.value === 'manual_transfer' && data.status.value === 'disbursed') {",
+                  "    pm.expect(data.manual_transfer_reference).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "  pm.collectionVariables.set('payout_status', data.status.value);",
+                  "});"
                 ]
               }
             }
@@ -7390,8 +7929,8 @@
           ]
         },
         {
-          "name": "Get Payout",
-          "id": "req-80",
+          "name": "Check Final Payout Balance",
+          "id": "req-78",
           "request": {
             "method": "GET",
             "header": [
@@ -7405,7 +7944,7 @@
               }
             ],
             "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/{{payout_id}}",
+              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts/balance",
               "host": [
                 "{{api_base_url}}"
               ],
@@ -7414,10 +7953,10 @@
                 "merchant",
                 "{{merchant_id}}",
                 "payouts",
-                "{{payout_id}}"
+                "balance"
               ]
             },
-            "description": "**Purpose:** Get a single payout's status and disbursement details.\n\n**Auth required:** Yes."
+            "description": "After admin processing, refresh Get Payout then run this check in an isolated staging merchant. Only disbursed is paid; rejected/cancelled releases the reservation. No unrelated ledger activity may occur during this reconciliation."
           },
           "response": [],
           "event": [
@@ -7426,275 +7965,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Create Payout",
-          "id": "req-81",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/payouts",
-              "host": [
-                "{{api_base_url}}"
-              ],
-              "path": [
-                "v0",
-                "merchant",
-                "{{merchant_id}}",
-                "payouts"
-              ]
-            },
-            "description": "**Purpose:** Request a payout/withdrawal to a registered beneficiary bank account.\n\n**Auth required:** Yes.\n\n**Body:** `beneficiary_id` (required uuid, exists:beneficiaries); `amount` (required int, min:10000); `payout_method` (optional: automatic_transfer or manual_transfer); `notes` (nullable, max:500).\n\n**Error response (422):** amount exceeds payable balance, the selected method is unavailable, or a payout is already in progress.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"beneficiary_id\": \"{{beneficiary_id}}\",\n    \"amount\": 100000,\n    \"payout_method\": \"automatic_transfer\",\n    \"notes\": \"Weekly withdrawal\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List Beneficiaries",
-          "id": "req-82",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries",
-              "host": [
-                "{{api_base_url}}"
-              ],
-              "path": [
-                "v0",
-                "merchant",
-                "{{merchant_id}}",
-                "beneficiaries"
-              ]
-            },
-            "description": "**Purpose:** List registered bank account beneficiaries for payouts.\n\n**Auth required:** Yes.\n\n**Response is a plain unpaginated array**, `latest()` order, includes `disbursement` relation."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
-                  "}",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response data is a plain array (unpaginated)\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.data).to.be.an(\"array\");",
-                  "    });",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Validate Beneficiary Account",
-          "id": "req-83",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries/validate",
-              "host": [
-                "{{api_base_url}}"
-              ],
-              "path": [
-                "v0",
-                "merchant",
-                "{{merchant_id}}",
-                "beneficiaries",
-                "validate"
-              ]
-            },
-            "description": "**Purpose:** Validate a bank account number before using it as a beneficiary (returns account holder name for confirmation).\n\n**Auth required:** Yes.\n\n**Body:** `disbursement_id` (required uuid, exists:disbursements — i.e. the bank); `account_number` (required, min:6, max:50, digits only).\n\n**Error response (422):** invalid account number.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"disbursement_id\": \"disbursement-uuid\",\n    \"account_number\": \"1234567890\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Create Beneficiary",
-          "id": "req-84",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{api_base_url}}/v0/merchant/{{merchant_id}}/beneficiaries",
-              "host": [
-                "{{api_base_url}}"
-              ],
-              "path": [
-                "v0",
-                "merchant",
-                "{{merchant_id}}",
-                "beneficiaries"
-              ]
-            },
-            "description": "**Purpose:** Save a validated bank account as a payout beneficiary.\n\n**Auth required:** Yes.\n\n**Body:** `disbursement_id` (required uuid, exists:disbursements); `account_number` (required, min:6, max:50, digits only, unique per merchant); `account_holder` (nullable, max:255); `is_default` (sometimes boolean).",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"disbursement_id\": \"disbursement-uuid\",\n    \"account_number\": \"1234567890\",\n    \"account_holder\": \"Owner Name\",\n    \"is_default\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is successful\", function () {",
-                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
-                  "});",
-                  "",
-                  "pm.test(\"Response is JSON\", function () {",
-                  "    pm.response.to.be.json;",
-                  "});",
-                  "",
-                  "if (pm.response.code < 300) {",
-                  "    pm.test(\"Response envelope has success:true\", function () {",
-                  "        const json = pm.response.json();",
-                  "        pm.expect(json.success).to.eql(true);",
-                  "    });",
-                  "}"
+                  "pm.test('Payout funds reconcile', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  const status = pm.variables.get('payout_status');",
+                  "  pm.expect(status).to.be.oneOf(['disbursed', 'rejected', 'cancelled']);",
+                  "  const field = status === 'disbursed' ? 'payout_balance_after' : 'payout_balance_before';",
+                  "  pm.expect(data.payable_amount).to.eql(Number(pm.variables.get(field)));",
+                  "});"
                 ]
               }
             }
