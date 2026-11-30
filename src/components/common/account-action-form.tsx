@@ -38,20 +38,20 @@ export default function AccountActionForm({
     setBusy(true);
     setErrors({});
     setMessage("");
-    try {
-      await onSubmit(values);
-      setValues({});
-      setVisible({});
-      onSuccess();
-    } catch (error) {
-      const fieldErrors = isApiError(error) && error.status === 422 ? (error.errors ?? {}) : {};
-      setErrors(fieldErrors);
-      setMessage(
-        fields.some((field) => fieldErrors[field.name]?.length) ? "" : getErrorMessage(error)
-      );
-    } finally {
-      setBusy(false);
-    }
+    await (async () => {
+      try {
+        await onSubmit(values);
+        setValues({});
+        setVisible({});
+        onSuccess();
+      } catch (error) {
+        const fieldErrors = isApiError(error) && error.status === 422 ? (error.errors ?? {}) : {};
+        setErrors(fieldErrors);
+        setMessage(
+          fields.some((field) => fieldErrors[field.name]?.length) ? "" : getErrorMessage(error)
+        );
+      }
+    })().finally(() => setBusy(false));
   };
   return (
     <View className="gap-6">

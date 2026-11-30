@@ -9,12 +9,11 @@ export function merchantProfileSectionResolver(
   section: MerchantProfileSection
 ): Resolver<MerchantProfileFormValues> {
   const validate = zodResolver(createMerchantProfileSchema(t));
+  const sectionFields = new Set<string>(merchantProfileFields[section]);
   return async (values, context, options) => {
     const result = await validate(values, context, options);
     const errors = Object.fromEntries(
-      Object.entries(result.errors).filter(([field]) =>
-        (merchantProfileFields[section] as readonly string[]).includes(field)
-      )
+      Object.entries(result.errors).filter(([field]) => sectionFields.has(field))
     );
     return Object.keys(errors).length ? { values: {}, errors } : { values, errors: {} };
   };

@@ -122,11 +122,7 @@ export default function AuthGate({
           disabled={signingOut}
           onPress={async () => {
             setSigningOut(true);
-            try {
-              await signOut();
-            } finally {
-              setSigningOut(false);
-            }
+            await signOut().finally(() => setSigningOut(false));
           }}
         >
           {t("settings.logout")}

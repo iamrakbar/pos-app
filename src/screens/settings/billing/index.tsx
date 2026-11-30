@@ -1,3 +1,6 @@
+import type { Translate } from "@/locales";
+import type { Dispatch, SetStateAction, JSX } from "react";
+import type { EdgeInsets } from "react-native-safe-area-context";
 import { getErrorMessage } from "@/api/api-error";
 import {
   getSubscriptionPayments,
@@ -252,95 +255,140 @@ function MerchantBilling({ merchantId }: { merchantId: string }) {
       ] as const)
     : [];
 
-  const planCards = plans.data?.map((plan) => {
-    const details = (
-      <View className="gap-2">
-        <View>
-          <Typography weight="semibold">{plan.name}</Typography>
-          {plan.period_label && (
-            <Typography type="body-sm" muted>
-              {plan.period_label}
-            </Typography>
-          )}
-        </View>
-        {plan.description && (
-          <Typography type="body-sm" muted>
-            {plan.description}
-          </Typography>
-        )}
-        <View>
-          <Typography type="h4">{formatAmount(plan.gross_amount, plan.currency)}</Typography>
-          <Typography type="body-sm" muted>
-            {t("billing.taxIncluded", { amount: formatAmount(plan.tax_amount, plan.currency) })}
-          </Typography>
-        </View>
-        {!plan.enabled && (
-          <Badge className="self-start" size="sm" variant="secondary">
-            {t("billing.unavailable")}
-          </Badge>
-        )}
-      </View>
-    );
-
-    return canCheckout ? (
-      <RadioGroup.Item key={plan.key} value={plan.key} disabled={!plan.enabled}>
-        {details}
-      </RadioGroup.Item>
-    ) : (
-      <Card key={plan.key}>
-        <Card.Header>{details}</Card.Header>
-      </Card>
-    );
-  });
-
-  const paymentFeedback = payment && (
-    <Alert
-      accessibilityLiveRegion="polite"
-      variant={
-        payment.payment_status === "settlement" ? "success" : needsFreshPlan ? "warning" : "info"
-      }
-    >
-      <Alert.Indicator />
-      <Alert.Content className="gap-2">
-        <Alert.Title>
-          {t("billing.paymentUpdate", { status: paymentLabel(payment.payment_status) })}
-        </Alert.Title>
-        {needsFreshPlan && <Alert.Description>{t("billing.freshCheckout")}</Alert.Description>}
-        {!needsFreshPlan &&
-          payment.new_ends_at &&
-          ["pending", "settlement"].includes(payment.payment_status) && (
-            <Alert.Description>
-              {t("billing.newEndsAt", { date: formatDate(payment.new_ends_at) })}
-            </Alert.Description>
-          )}
-        {browserBlocked && getSubscriptionPaymentAction(payment) === "open" && canCheckout && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isPending}
-            onPress={() => {
-              void openSnap(payment).catch((error) =>
-                toast.show({ variant: "destructive", label: getErrorMessage(error) })
-              );
-            }}
-          >
-            {t("billing.openSnap")}
-          </Button>
-        )}
-        {payment.payment_status === "pending" && !needsFreshPlan && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={isPending}
-            onPress={() => run({ kind: "refresh", paymentId: payment.id })}
-          >
-            {t("billing.refreshStatus")}
-          </Button>
-        )}
-      </Alert.Content>
-    </Alert>
+  const paymentFeedback = (
+    <BillingPaymentFeedback
+      {...{
+        payment,
+        browserBlocked,
+        t,
+        isPending,
+        run,
+        canCheckout,
+        needsFreshPlan,
+        paymentLabel,
+        formatDate,
+        openSnap,
+        toast,
+      }}
+    />
   );
 
+  return (
+    <>
+      <BillingSummary
+        insets={insets}
+        t={t}
+        summary={summary}
+        current={current}
+        merchantName={merchantName}
+        formatDate={formatDate}
+        accessFlags={accessFlags}
+        iconColor={iconColor}
+        setPage={setPage}
+        setHistoryOpen={setHistoryOpen}
+        historyOpen={historyOpen}
+        plansOpen={plansOpen}
+        paymentFeedback={paymentFeedback}
+        canCheckout={canCheckout}
+        setPlansOpen={setPlansOpen}
+      />
+      <BillingPlans
+        planKey={planKey}
+        plansOpen={plansOpen}
+        setPlansOpen={setPlansOpen}
+        t={t}
+        account={account}
+        canCheckout={canCheckout}
+        paymentFeedback={paymentFeedback}
+        plans={plans}
+        selectedPlan={selectedPlan}
+        setPlanKey={setPlanKey}
+        isPending={isPending}
+        formatAmount={formatAmount}
+        showCheckoutActions={showCheckoutActions}
+        current={current}
+        accepted={accepted}
+        setAccepted={setAccepted}
+        confirmation={confirmation}
+        run={run}
+      />
+      <BillingHistory
+        historyOpen={historyOpen}
+        setHistoryOpen={setHistoryOpen}
+        setHistoryPaymentId={setHistoryPaymentId}
+        insets={insets}
+        t={t}
+        historyPaymentId={historyPaymentId}
+        payment={payment}
+        paymentFeedback={paymentFeedback}
+        meta={meta}
+        page={page}
+        history={history}
+        formatPaymentDate={formatPaymentDate}
+        canCheckout={canCheckout}
+        isPending={isPending}
+        run={run}
+        formatAmount={formatAmount}
+        paymentLabel={paymentLabel}
+        setPage={setPage}
+      />
+      <PlanChangeDialog
+        confirmation={confirmation}
+        dismiss={() => setConfirmation(null)}
+        disabled={isPending || !canCheckout}
+        formatAmount={formatAmount}
+        onContinue={(confirmed) =>
+          run({
+            kind: "checkout",
+            planKey: confirmed.planKey,
+            confirmedPaymentId: confirmed.pending.id,
+          })
+        }
+      />
+    </>
+  );
+}
+
+function BillingSummary({
+  insets,
+  t,
+  summary,
+  current,
+  merchantName,
+  formatDate,
+  accessFlags,
+  iconColor,
+  setPage,
+  setHistoryOpen,
+  historyOpen,
+  plansOpen,
+  paymentFeedback,
+  canCheckout,
+  setPlansOpen,
+}: {
+  insets: EdgeInsets;
+  t: Translate;
+  summary: ReturnType<typeof useSubscriptionBilling>["summary"];
+  current: ReturnType<typeof useSubscriptionBilling>["summary"]["data"];
+  merchantName: string | undefined;
+  formatDate: (value: string) => string;
+  accessFlags:
+    | never[]
+    | readonly [
+        readonly [string, boolean],
+        readonly [string, boolean],
+        readonly [string, boolean],
+        readonly [string, boolean],
+      ];
+  iconColor: string;
+  setPage: Dispatch<SetStateAction<number>>;
+  setHistoryOpen: Dispatch<SetStateAction<boolean>>;
+  historyOpen: boolean;
+  plansOpen: boolean;
+  paymentFeedback: JSX.Element | null;
+  canCheckout: boolean;
+  setPlansOpen: Dispatch<SetStateAction<boolean>>;
+}) {
   return (
     <>
       <View
@@ -391,73 +439,13 @@ function MerchantBilling({ merchantId }: { merchantId: string }) {
                   </EmptyState.Header>
                 </EmptyState>
               )}
-              {current && (
-                <Card>
-                  <Card.Header className="pb-4">
-                    <View className="flex-row flex-wrap items-center justify-between gap-2">
-                      <Card.Title>{current.plan_name ?? current.plan_key}</Card.Title>
-                      <Badge variant={current.is_active ? "success" : "secondary"}>
-                        {current.status.label}
-                      </Badge>
-                    </View>
-                    {merchantName && <Card.Description>{merchantName}</Card.Description>}
-                  </Card.Header>
-                  <Card.Content className="gap-3">
-                    <View className="flex-row flex-wrap gap-x-6 gap-y-2">
-                      <View>
-                        <Typography type="body-sm" muted>
-                          {t("billing.endsAt")}
-                        </Typography>
-                        <Typography type="h4">
-                          {current.ends_at ? formatDate(current.ends_at) : "—"}
-                        </Typography>
-                      </View>
-                      <View>
-                        <Typography type="body-sm" muted>
-                          {t("billing.daysRemaining")}
-                        </Typography>
-                        <Typography type="h4">{current.days_remaining}</Typography>
-                      </View>
-                    </View>
-                  </Card.Content>
-                  <Card.Footer variant="panel" className="flex-col items-stretch py-1">
-                    <Accordion variant="ghost">
-                      <Accordion.Item value="access">
-                        <Accordion.Trigger className="px-0">
-                          <Accordion.Title>
-                            {t("billing.access", {
-                              state:
-                                current.access_state === "active"
-                                  ? t("common.active")
-                                  : current.access_state === "inactive"
-                                    ? t("common.inactive")
-                                    : current.access_state === "grace"
-                                      ? t("billing.grace")
-                                      : current.access_state === "suspended"
-                                        ? t("billing.suspended")
-                                        : current.access_state,
-                            })}
-                          </Accordion.Title>
-                          <Accordion.Indicator />
-                        </Accordion.Trigger>
-                        <Accordion.Content className="gap-2 px-0">
-                          {accessFlags.map(([label, allowed]) => (
-                            <View
-                              key={label}
-                              className="flex-row flex-wrap items-center justify-between gap-2"
-                            >
-                              <Typography type="body-sm">{label}</Typography>
-                              <Badge size="sm" variant={allowed ? "success" : "secondary"}>
-                                {allowed ? t("billing.allowed") : t("billing.unavailable")}
-                              </Badge>
-                            </View>
-                          ))}
-                        </Accordion.Content>
-                      </Accordion.Item>
-                    </Accordion>
-                  </Card.Footer>
-                </Card>
-              )}
+              <SubscriptionDetails
+                current={current}
+                merchantName={merchantName}
+                t={t}
+                formatDate={formatDate}
+                accessFlags={accessFlags}
+              />
             </View>
 
             <Frame variant="plain">
@@ -485,7 +473,92 @@ function MerchantBilling({ merchantId }: { merchantId: string }) {
           </View>
         </ScrollView>
       </View>
+    </>
+  );
+}
+function BillingPlans({
+  planKey,
+  plansOpen,
+  setPlansOpen,
+  t,
+  account,
+  canCheckout,
+  paymentFeedback,
+  plans,
+  selectedPlan,
+  setPlanKey,
+  isPending,
+  formatAmount,
+  showCheckoutActions,
+  current,
+  accepted,
+  setAccepted,
+  confirmation,
+  run,
+}: {
+  planKey: string;
+  plansOpen: boolean;
+  setPlansOpen: Dispatch<SetStateAction<boolean>>;
+  t: Translate;
+  account: ReturnType<typeof useAccountProfile>;
+  canCheckout: boolean;
+  paymentFeedback: JSX.Element | null;
+  plans: ReturnType<typeof useSubscriptionBilling>["plans"];
+  selectedPlan:
+    NonNullable<ReturnType<typeof useSubscriptionBilling>["plans"]["data"]>[number] | undefined;
+  setPlanKey: Dispatch<SetStateAction<string>>;
+  isPending: boolean;
+  formatAmount: (amount: number, currency?: string) => string;
+  showCheckoutActions: boolean | undefined;
+  current: ReturnType<typeof useSubscriptionBilling>["summary"]["data"];
+  accepted: boolean;
+  setAccepted: Dispatch<SetStateAction<boolean>>;
+  confirmation: CheckoutConfirmation | null;
+  run: (action: BillingAction) => void;
+}) {
+  const planCards = plans.data?.map((plan) => {
+    const details = (
+      <View className="gap-2">
+        <View>
+          <Typography weight="semibold">{plan.name}</Typography>
+          {plan.period_label && (
+            <Typography type="body-sm" muted>
+              {plan.period_label}
+            </Typography>
+          )}
+        </View>
+        {plan.description && (
+          <Typography type="body-sm" muted>
+            {plan.description}
+          </Typography>
+        )}
+        <View>
+          <Typography type="h4">{formatAmount(plan.gross_amount, plan.currency)}</Typography>
+          <Typography type="body-sm" muted>
+            {t("billing.taxIncluded", { amount: formatAmount(plan.tax_amount, plan.currency) })}
+          </Typography>
+        </View>
+        {!plan.enabled && (
+          <Badge className="self-start" size="sm" variant="secondary">
+            {t("billing.unavailable")}
+          </Badge>
+        )}
+      </View>
+    );
 
+    return canCheckout ? (
+      <RadioGroup.Item key={plan.key} value={plan.key} disabled={!plan.enabled}>
+        {details}
+      </RadioGroup.Item>
+    ) : (
+      <Card key={plan.key}>
+        <Card.Header>{details}</Card.Header>
+      </Card>
+    );
+  });
+
+  return (
+    <>
       <BottomSheet open={plansOpen} onOpenChange={setPlansOpen}>
         <BottomSheet.Content size="full" className="mx-auto w-full max-w-3xl">
           <BottomSheet.Header title={t("billing.plans")} />
@@ -529,35 +602,64 @@ function MerchantBilling({ merchantId }: { merchantId: string }) {
             )}
             {!canCheckout && planCards}
           </BottomSheet.Body>
-          <BottomSheet.Footer>
-            {showCheckoutActions && (
-              <View className="w-full gap-3">
-                {current && (
-                  <Checkbox
-                    checked={accepted}
-                    onCheckedChange={setAccepted}
-                    disabled={isPending}
-                    label={t("billing.agreeTerms")}
-                  />
-                )}
-                <Button
-                  loading={isPending}
-                  disabled={
-                    !selectedPlan ||
-                    current === undefined ||
-                    (!!current && !accepted) ||
-                    !!confirmation
-                  }
-                  onPress={() => run({ kind: "checkout", planKey })}
-                >
-                  {current ? t("billing.renew") : t("billing.continueToPayment")}
-                </Button>
-              </View>
-            )}
-          </BottomSheet.Footer>
+          <BillingCheckoutActions
+            planKey={planKey}
+            showCheckoutActions={showCheckoutActions}
+            current={current}
+            accepted={accepted}
+            setAccepted={setAccepted}
+            isPending={isPending}
+            t={t}
+            selectedPlan={selectedPlan}
+            confirmation={confirmation}
+            run={run}
+          />
         </BottomSheet.Content>
       </BottomSheet>
-
+    </>
+  );
+}
+function BillingHistory({
+  historyOpen,
+  setHistoryOpen,
+  setHistoryPaymentId,
+  insets,
+  t,
+  historyPaymentId,
+  payment,
+  paymentFeedback,
+  meta,
+  page,
+  history,
+  formatPaymentDate,
+  canCheckout,
+  isPending,
+  run,
+  formatAmount,
+  paymentLabel,
+  setPage,
+}: {
+  historyOpen: boolean;
+  setHistoryOpen: Dispatch<SetStateAction<boolean>>;
+  setHistoryPaymentId: Dispatch<SetStateAction<string | null>>;
+  insets: EdgeInsets;
+  t: Translate;
+  historyPaymentId: string | null;
+  payment: App.Data.Merchant.Subscription.SubscriptionPaymentData | null;
+  paymentFeedback: JSX.Element | null;
+  meta: { current_page: number; last_page: number; per_page: number; total: number } | undefined;
+  page: number;
+  history: ReturnType<typeof useSubscriptionHistory>;
+  formatPaymentDate: (value: string) => string;
+  canCheckout: boolean;
+  isPending: boolean;
+  run: (action: BillingAction) => void;
+  formatAmount: (amount: number, currency?: string) => string;
+  paymentLabel: (status: string) => string;
+  setPage: Dispatch<SetStateAction<number>>;
+}) {
+  return (
+    <>
       <BottomSheet
         open={historyOpen}
         onOpenChange={(open) => {
@@ -654,77 +756,344 @@ function MerchantBilling({ merchantId }: { merchantId: string }) {
               </Item.Group>
             )}
           </BottomSheet.Body>
-          {meta && meta.last_page > 1 && (
-            <BottomSheet.Footer className="pb-2">
-              <View className="flex-row flex-wrap items-center justify-between gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={history.isPlaceholderData && page < meta.current_page}
-                  disabled={meta.current_page <= 1 || isPending || history.isPlaceholderData}
-                  onPress={() => setPage(meta.current_page - 1)}
-                >
-                  {t("billing.previous")}
-                </Button>
-                <Typography type="body-sm" muted>
-                  {t("billing.page", { page: meta.current_page, total: meta.last_page })}
-                </Typography>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={history.isPlaceholderData && page > meta.current_page}
-                  disabled={
-                    meta.current_page >= meta.last_page || isPending || history.isPlaceholderData
-                  }
-                  onPress={() => setPage(meta.current_page + 1)}
-                >
-                  {t("billing.next")}
-                </Button>
-              </View>
-            </BottomSheet.Footer>
-          )}
+          <BillingHistoryPagination
+            meta={meta}
+
+            history={history}
+            page={page}
+
+            isPending={isPending}
+            setPage={setPage}
+            t={t}
+          />
         </BottomSheet.Content>
       </BottomSheet>
+    </>
+  );
+}
 
-      <Dialog
-        open={!!confirmation}
-        onOpenChange={(open) => {
-          if (!open) setConfirmation(null);
-        }}
-      >
-        <Dialog.Content>
-          <Dialog.Title>{t("billing.changePlan")}</Dialog.Title>
-          <Dialog.Description>
-            {confirmation &&
-              t("billing.replacePending", {
-                plan: confirmation.pending.plan_name ?? confirmation.pending.plan_key,
-                amount: formatAmount(confirmation.pending.amount),
-              })}
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Dialog.Close>
-              <Button variant="ghost" size="sm">
-                {t("common.cancel")}
-              </Button>
-            </Dialog.Close>
+function SubscriptionDetails({
+  current,
+  merchantName,
+  t,
+  formatDate,
+  accessFlags,
+}: {
+  current: ReturnType<typeof useSubscriptionBilling>["summary"]["data"];
+  merchantName: string | undefined;
+  t: Translate;
+  formatDate: (value: string) => string;
+  accessFlags:
+    | never[]
+    | readonly [
+        readonly [string, boolean],
+        readonly [string, boolean],
+        readonly [string, boolean],
+        readonly [string, boolean],
+      ];
+}) {
+  return (
+    <>
+      {current && (
+        <Card>
+          <Card.Header className="pb-4">
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
+              <Card.Title>{current.plan_name ?? current.plan_key}</Card.Title>
+              <Badge variant={current.is_active ? "success" : "secondary"}>
+                {current.status.label}
+              </Badge>
+            </View>
+            {merchantName && <Card.Description>{merchantName}</Card.Description>}
+          </Card.Header>
+          <Card.Content className="gap-3">
+            <View className="flex-row flex-wrap gap-x-6 gap-y-2">
+              <View>
+                <Typography type="body-sm" muted>
+                  {t("billing.endsAt")}
+                </Typography>
+                <Typography type="h4">
+                  {current.ends_at ? formatDate(current.ends_at) : "—"}
+                </Typography>
+              </View>
+              <View>
+                <Typography type="body-sm" muted>
+                  {t("billing.daysRemaining")}
+                </Typography>
+                <Typography type="h4">{current.days_remaining}</Typography>
+              </View>
+            </View>
+          </Card.Content>
+          <Card.Footer variant="panel" className="flex-col items-stretch py-1">
+            <Accordion variant="ghost">
+              <Accordion.Item value="access">
+                <Accordion.Trigger className="px-0">
+                  <Accordion.Title>
+                    {t("billing.access", {
+                      state:
+                        current.access_state === "active"
+                          ? t("common.active")
+                          : current.access_state === "inactive"
+                            ? t("common.inactive")
+                            : current.access_state === "grace"
+                              ? t("billing.grace")
+                              : current.access_state === "suspended"
+                                ? t("billing.suspended")
+                                : current.access_state,
+                    })}
+                  </Accordion.Title>
+                  <Accordion.Indicator />
+                </Accordion.Trigger>
+                <Accordion.Content className="gap-2 px-0">
+                  {accessFlags.map(([label, allowed]) => (
+                    <View
+                      key={label}
+                      className="flex-row flex-wrap items-center justify-between gap-2"
+                    >
+                      <Typography type="body-sm">{label}</Typography>
+                      <Badge size="sm" variant={allowed ? "success" : "secondary"}>
+                        {allowed ? t("billing.allowed") : t("billing.unavailable")}
+                      </Badge>
+                    </View>
+                  ))}
+                </Accordion.Content>
+              </Accordion.Item>
+            </Accordion>
+          </Card.Footer>
+        </Card>
+      )}
+    </>
+  );
+}
+function BillingCheckoutActions({
+  planKey,
+  showCheckoutActions,
+  current,
+  accepted,
+  setAccepted,
+  isPending,
+  t,
+  selectedPlan,
+  confirmation,
+  run,
+}: {
+  planKey: string;
+  showCheckoutActions: boolean | undefined;
+  current: ReturnType<typeof useSubscriptionBilling>["summary"]["data"];
+  accepted: boolean;
+  setAccepted: Dispatch<SetStateAction<boolean>>;
+  isPending: boolean;
+  t: Translate;
+  selectedPlan:
+    NonNullable<ReturnType<typeof useSubscriptionBilling>["plans"]["data"]>[number] | undefined;
+  confirmation: CheckoutConfirmation | null;
+  run: (action: BillingAction) => void;
+}) {
+  return (
+    <>
+      <BottomSheet.Footer>
+        {showCheckoutActions && (
+          <View className="w-full gap-3">
+            {current && (
+              <Checkbox
+                checked={accepted}
+                onCheckedChange={setAccepted}
+                disabled={isPending}
+                label={t("billing.agreeTerms")}
+              />
+            )}
             <Button
+              loading={isPending}
+              disabled={
+                !selectedPlan || current === undefined || (!!current && !accepted) || !!confirmation
+              }
+              onPress={() => run({ kind: "checkout", planKey })}
+            >
+              {current ? t("billing.renew") : t("billing.continueToPayment")}
+            </Button>
+          </View>
+        )}
+      </BottomSheet.Footer>
+    </>
+  );
+}
+function BillingHistoryPagination({
+  meta,
+
+  history,
+  page,
+
+  isPending,
+  setPage,
+  t,
+}: {
+  meta: { current_page: number; last_page: number; per_page: number; total: number } | undefined;
+
+  history: ReturnType<typeof useSubscriptionHistory>;
+  page: number;
+
+  isPending: boolean;
+  setPage: Dispatch<SetStateAction<number>>;
+  t: Translate;
+}) {
+  return (
+    <>
+      {meta && meta.last_page > 1 && (
+        <BottomSheet.Footer className="pb-2">
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            <Button
+              variant="outline"
               size="sm"
-              disabled={isPending || !canCheckout}
+              loading={history.isPlaceholderData && page < meta.current_page}
+              disabled={meta.current_page <= 1 || isPending || history.isPlaceholderData}
+              onPress={() => setPage(meta.current_page - 1)}
+            >
+              {t("billing.previous")}
+            </Button>
+            <Typography type="body-sm" muted>
+              {t("billing.page", { page: meta.current_page, total: meta.last_page })}
+            </Typography>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={history.isPlaceholderData && page > meta.current_page}
+              disabled={
+                meta.current_page >= meta.last_page || isPending || history.isPlaceholderData
+              }
+              onPress={() => setPage(meta.current_page + 1)}
+            >
+              {t("billing.next")}
+            </Button>
+          </View>
+        </BottomSheet.Footer>
+      )}
+    </>
+  );
+}
+function BillingPaymentFeedback({
+  needsFreshPlan,
+  paymentLabel,
+  formatDate,
+  openSnap,
+  toast,
+  payment,
+  browserBlocked,
+  t,
+  isPending,
+  run,
+  canCheckout,
+}: {
+  needsFreshPlan: boolean;
+  paymentLabel: (status: string) => string;
+  formatDate: (value: string) => string;
+  openSnap: (payment: SubscriptionPayment) => Promise<void>;
+  toast: ReturnType<typeof useToast>["toast"];
+  payment: SubscriptionPayment | null;
+  browserBlocked: boolean;
+  t: Translate;
+  isPending: boolean;
+  run: (action: BillingAction) => void;
+  canCheckout: boolean;
+}) {
+  return (
+    payment && (
+      <Alert
+        accessibilityLiveRegion="polite"
+        variant={
+          payment.payment_status === "settlement" ? "success" : needsFreshPlan ? "warning" : "info"
+        }
+      >
+        <Alert.Indicator />
+        <Alert.Content className="gap-2">
+          <Alert.Title>
+            {t("billing.paymentUpdate", { status: paymentLabel(payment.payment_status) })}
+          </Alert.Title>
+          {needsFreshPlan && <Alert.Description>{t("billing.freshCheckout")}</Alert.Description>}
+          {!needsFreshPlan &&
+            payment.new_ends_at &&
+            ["pending", "settlement"].includes(payment.payment_status) && (
+              <Alert.Description>
+                {t("billing.newEndsAt", { date: formatDate(payment.new_ends_at) })}
+              </Alert.Description>
+            )}
+          {browserBlocked && getSubscriptionPaymentAction(payment) === "open" && canCheckout && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isPending}
               onPress={() => {
-                if (!confirmation) return;
-                setConfirmation(null);
-                run({
-                  kind: "checkout",
-                  planKey: confirmation.planKey,
-                  confirmedPaymentId: confirmation.pending.id,
-                });
+                void openSnap(payment).catch((error) =>
+                  toast.show({ variant: "destructive", label: getErrorMessage(error) })
+                );
               }}
             >
-              {t("billing.continue")}
+              {t("billing.openSnap")}
             </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-    </>
+          )}
+          {payment.payment_status === "pending" && !needsFreshPlan && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={isPending}
+              onPress={() => run({ kind: "refresh", paymentId: payment.id })}
+            >
+              {t("billing.refreshStatus")}
+            </Button>
+          )}
+        </Alert.Content>
+      </Alert>
+    )
+  );
+}
+
+function PlanChangeDialog({
+  confirmation,
+  dismiss,
+  disabled,
+  formatAmount,
+  onContinue,
+}: {
+  confirmation: CheckoutConfirmation | null;
+  dismiss: () => void;
+  disabled: boolean;
+  formatAmount: (amount: number) => string;
+  onContinue: (confirmation: CheckoutConfirmation) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open={!!confirmation}
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+    >
+      <Dialog.Content>
+        <Dialog.Title>{t("billing.changePlan")}</Dialog.Title>
+        <Dialog.Description>
+          {confirmation &&
+            t("billing.replacePending", {
+              plan: confirmation.pending.plan_name ?? confirmation.pending.plan_key,
+              amount: formatAmount(confirmation.pending.amount),
+            })}
+        </Dialog.Description>
+        <Dialog.Footer>
+          <Dialog.Close>
+            <Button variant="ghost" size="sm">
+              {t("common.cancel")}
+            </Button>
+          </Dialog.Close>
+          <Button
+            size="sm"
+            disabled={disabled}
+            onPress={() => {
+              if (!confirmation) return;
+              dismiss();
+              onContinue(confirmation);
+            }}
+          >
+            {t("billing.continue")}
+          </Button>
+        </Dialog.Footer>
+      </Dialog.Content>
+    </Dialog>
   );
 }

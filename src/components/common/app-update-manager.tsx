@@ -216,7 +216,7 @@ function UpdateSettingsCard({
   const checking = updates.isChecking || actionStatus === "checking";
   const restarting = updates.isRestarting || actionStatus === "restarting";
   const title = getSettingsTitle({ isSupported, restarting, downloading, checking, pending, t });
-  const progress = updates.downloadProgress;
+  const progress = updates.downloadProgress ?? undefined;
 
   return (
     <View className="gap-6">
@@ -241,36 +241,9 @@ function UpdateSettingsCard({
           </View>
         </Card.Header>
         {isBusy ? (
-          <Card.Content>
-            <Progress
-              label={title}
-              value={typeof progress === "number" ? Math.max(0, Math.min(100, progress * 100)) : 0}
-              indeterminate={!downloading || typeof progress !== "number"}
-              showValueLabel={downloading && typeof progress === "number"}
-            />
-          </Card.Content>
+          <UpdateProgress title={title} progress={progress} downloading={downloading} />
         ) : null}
-        {isSupported ? (
-          <Card.Footer className="flex-col items-stretch gap-3">
-            {pending ? (
-              <Typography type="body-sm" muted>
-                {t("updates.readyDescription")}
-              </Typography>
-            ) : null}
-            <Button loading={isBusy} disabled={isBusy} onPress={pending ? onRestart : onCheck}>
-              {isBusy ? title : pending ? t("updates.restartInstall") : t("updates.checkAction")}
-            </Button>
-          </Card.Footer>
-        ) : (
-          <Card.Content>
-            <Alert variant="info">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Description>{t("updates.releaseHint")}</Alert.Description>
-              </Alert.Content>
-            </Alert>
-          </Card.Content>
-        )}
+        <UpdateActions {...{ isSupported, pending, isBusy, onRestart, onCheck, title }} />
       </Card>
       <Accordion variant="bordered">
         <Accordion.Item value="build-details">
@@ -343,4 +316,68 @@ function getSettingsTitle({
           : pending
             ? t("updates.ready")
             : t("updates.statusTitle");
+}
+
+function UpdateProgress({
+  title,
+  progress,
+  downloading,
+}: {
+  title: string;
+  progress?: number;
+  downloading: boolean;
+}) {
+  return (
+    <Card.Content>
+      <Progress
+        label={title}
+        value={typeof progress === "number" ? Math.max(0, Math.min(100, progress * 100)) : 0}
+        indeterminate={!downloading || typeof progress !== "number"}
+        showValueLabel={downloading && typeof progress === "number"}
+      />
+    </Card.Content>
+  );
+}
+
+function UpdateActions({
+  isSupported,
+  pending,
+  isBusy,
+  onRestart,
+  onCheck,
+  title,
+}: {
+  isSupported: boolean;
+  pending: boolean;
+  isBusy: boolean;
+  onRestart: () => void;
+  onCheck: () => void;
+  title: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {isSupported ? (
+        <Card.Footer className="flex-col items-stretch gap-3">
+          {pending ? (
+            <Typography type="body-sm" muted>
+              {t("updates.readyDescription")}
+            </Typography>
+          ) : null}
+          <Button loading={isBusy} disabled={isBusy} onPress={pending ? onRestart : onCheck}>
+            {isBusy ? title : pending ? t("updates.restartInstall") : t("updates.checkAction")}
+          </Button>
+        </Card.Footer>
+      ) : (
+        <Card.Content>
+          <Alert variant="info">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description>{t("updates.releaseHint")}</Alert.Description>
+            </Alert.Content>
+          </Alert>
+        </Card.Content>
+      )}
+    </>
+  );
 }

@@ -30,38 +30,9 @@ export function useAuthLifecycle(queryClient: QueryClient) {
 
   useEffect(() => {
     if (!hydrated || !authenticated) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const schedule = (retryDelay?: number) => {
-      if (timer) clearTimeout(timer);
-      if (stopped || AppState.currentState !== "active") return;
-      const expiry = useAuth.getState().expiresAt;
-      if (!expiry && retryDelay === undefined) return;
-      const delay = retryDelay ?? Math.max(1000, (expiry ?? Date.now()) - Date.now() - 60_000);
-      timer = setTimeout(
-        async () => {
-          try {
-            await refreshAccessToken();
-          } catch {
-            schedule(60_000);
-          } // Transient failures retain bearer; the client enforces Retry-After.
-        },
-        Math.min(delay, 2_147_483_647)
-      );
-    };
-    schedule();
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (timer) clearTimeout(timer);
-      if (state === "active") {
-        void refetch();
-        schedule();
-      }
+    return watchSessionRefresh(() => {
+      void refetch();
     });
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      subscription.remove();
-    };
   }, [hydrated, authenticated, version, expiresAt, refetch]);
   return {
     error: profile.error,
@@ -77,3 +48,40 @@ export const AuthLifecycleContext = createContext<{
   checking: boolean;
   retry: () => Promise<void>;
 }>({ error: null, checking: true, retry: async () => undefined });
+
+function watchSessionRefresh(onResume: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const schedule = (retryDelay?: number) => {
+    clearTimeout(timer);
+    if (stopped || AppState.currentState !== "active") return;
+    const expiry = useAuth.getState().expiresAt;
+    if (!expiry && retryDelay === undefined) return;
+    const delay = retryDelay ?? Math.max(1000, (expiry ?? Date.now()) - Date.now() - 60_000);
+    timer = setTimeout(
+      async () => {
+        timer = undefined;
+        if (stopped) return;
+        try {
+          await refreshAccessToken();
+        } catch {
+          schedule(60_000);
+        } // Transient failures retain bearer; the client enforces Retry-After.
+      },
+      Math.min(delay, 2_147_483_647)
+    );
+  };
+  schedule();
+  const subscription = AppState.addEventListener("change", (state) => {
+    clearTimeout(timer);
+    if (state === "active") {
+      onResume();
+      schedule();
+    }
+  });
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    subscription.remove();
+  };
+}

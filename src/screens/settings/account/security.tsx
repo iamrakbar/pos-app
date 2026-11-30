@@ -1,3 +1,6 @@
+import type { Translate } from "@/locales";
+import type { Dispatch, SetStateAction } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import SignOutButton from "@/components/common/sign-out-button";
 import AppIcon from "@/components/common/app-icon";
 import { AppIcons } from "@/components/common/app-icons";
@@ -47,14 +50,14 @@ export default function AccountSecurityScreen() {
   const execute = async (fn: () => Promise<unknown>, success?: string) => {
     setPending(true);
     setNotice("");
-    try {
-      await fn();
-      if (success) setNotice(success);
-    } catch (error) {
-      setNotice(getErrorMessage(error));
-    } finally {
-      setPending(false);
-    }
+    await (async () => {
+      try {
+        await fn();
+        if (success) setNotice(success);
+      } catch (error) {
+        setNotice(getErrorMessage(error));
+      }
+    })().finally(() => setPending(false));
   };
   const clearIfCurrent = async (operation: () => Promise<unknown>) => {
     const version = useAuth.getState().sessionVersion;
@@ -173,192 +176,246 @@ export default function AccountSecurityScreen() {
             </Card.Content>
           </Card>
         ) : null}
-        {action === "email" && !completed ? (
-          <Card>
-            <Card.Header>
-              <Card.Description>{t("accountAuth.emailDescription")}</Card.Description>
-            </Card.Header>
-            <Card.Content className="gap-6">
-              <View className="gap-1">
-                <Typography type="body-sm" muted>
-                  {t("accountHub.currentEmail")}
-                </Typography>
-                <Typography weight="medium">{user?.email}</Typography>
-              </View>
-              <AccountActionForm
-                fields={[
-                  { name: "email", label: "accountAuth.newEmail", keyboard: "email-address" },
-                  { name: "current_password", label: "accountAuth.currentPassword", secret: true },
-                ]}
-                submitLabel={t("accountHub.sendConfirmation")}
-                onSubmit={(v) =>
-                  auth.changeEmail({
-                    email: v.email?.trim() ?? "",
-                    current_password: v.current_password ?? "",
-                  })
-                }
-                onSuccess={() => {
-                  setCompleted(true);
-                  setNotice(t("accountAuth.emailPending"));
-                }}
-              />
-              <Typography type="body-sm" muted>
-                {t("accountHub.emailBrowserHint")}
-              </Typography>
-            </Card.Content>
-          </Card>
-        ) : null}
-        {action === "sessions" ? (
-          <View className="gap-6">
-            <View className="gap-2">
-              <Typography muted>{t("accountHub.sessionsIntro")}</Typography>
-            </View>
-            <View className="gap-6">
-              {sessions.isPending ? (
-                <Spinner />
-              ) : sessions.isError ? (
-                <RequestError error={sessions.error} onRetry={() => void sessions.refetch()} />
-              ) : (
-                <Frame variant="plain">
-                  <Frame.Panel>
-                    {sessions.data?.map((session) => (
-                      <Frame.Row key={session.id}>
-                        <Frame.Media>
-                          <AppIcon
-                            icon={session.is_current ? AppIcons.desktop : AppIcons.personCircle}
-                            size={22}
-                          />
-                        </Frame.Media>
-                        <Frame.Content>
-                          <Frame.Title numberOfLines={3}>
-                            {session.user_agent || t("accountAuth.unknownDevice")}
-                          </Frame.Title>
-                          {session.is_current ? (
-                            <Badge variant="info" className="self-start">
-                              {t("accountAuth.currentDevice")}
-                            </Badge>
-                          ) : null}
-                          {session.last_seen_at ? (
-                            <Frame.Description>
-                              {formatDateTime(session.last_seen_at)}
-                            </Frame.Description>
-                          ) : null}
-                        </Frame.Content>
-                        <Frame.Actions>
-                          {session.is_current ? (
-                            <SignOutButton disabled={pending} onPress={() => setConfirm(session)}>
-                              {t("accountAuth.revoke")}
-                            </SignOutButton>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              disabled={pending}
-                              onPress={() => setConfirm(session)}
-                            >
-                              {t("accountAuth.revoke")}
-                            </Button>
-                          )}
-                        </Frame.Actions>
-                      </Frame.Row>
-                    ))}
-                  </Frame.Panel>
-                </Frame>
-              )}
-              <Typography type="body-sm" muted>
-                {t("accountHub.otherSessionsStay")}
-              </Typography>
-              <SignOutButton
-                disabled={pending || sessions.isPending || sessions.isError}
-                onPress={() => setConfirm("all")}
-              >
-                {t("accountAuth.signOutEverywhere")}
-              </SignOutButton>
-            </View>
-          </View>
-        ) : null}
-        {action === "deletion" ? (
-          <View className="gap-6">
-            <View className="gap-2">
-              <Typography muted>{t("accountAuth.deletionDescription")}</Typography>
-            </View>
-            <View className="gap-6">
-              {deletion.isPending ? (
-                <Spinner />
-              ) : deletion.isError ? (
-                <RequestError error={deletion.error} onRetry={() => void deletion.refetch()} />
-              ) : (
-                <>
-                  {deletion.data.requested_at || completed ? (
-                    <Alert variant="success">
-                      <Alert.Indicator />
-                      <Alert.Content>
-                        <Alert.Description>{t("accountAuth.deletionPending")}</Alert.Description>
-                      </Alert.Content>
-                    </Alert>
-                  ) : null}
-                  {deletion.data.blocking_merchants.length ? (
-                    <>
-                      <Alert variant="info">
-                        <Alert.Indicator />
-                        <Alert.Content>
-                          <Alert.Title>{t("accountHub.transferFirst")}</Alert.Title>
-                          <Alert.Description>{t("accountAuth.ownershipBlocked")}</Alert.Description>
-                        </Alert.Content>
-                      </Alert>
-                      {deletion.data.blocking_merchants.map((merchant) => (
-                        <Frame variant="plain" key={merchant.id}>
-                          <Frame.Panel>
-                            <Frame.Row>
-                              <Frame.Media>
-                                <AppIcon icon={AppIcons.storefront} size={22} />
-                              </Frame.Media>
-                              <Frame.Content>
-                                <Frame.Title>{merchant.name}</Frame.Title>
-                                <Frame.Description>
-                                  {t("accountHub.transferOwnership")}
-                                </Frame.Description>
-                              </Frame.Content>
-                            </Frame.Row>
-                          </Frame.Panel>
-                        </Frame>
-                      ))}
-                    </>
-                  ) : !deletion.data.requested_at && !completed ? (
-                    <Card>
-                      <Card.Content className="gap-6">
-                        <AccountActionForm
-                          destructive
-                          fields={[
-                            {
-                              name: "current_password",
-                              label: "accountAuth.currentPassword",
-                              secret: true,
-                            },
-                          ]}
-                          submitLabel={t("accountAuth.requestDeletion")}
-                          onSubmit={(v) =>
-                            auth.requestAccountDeletion({
-                              current_password: v.current_password ?? "",
-                            })
-                          }
-                          onSuccess={() => {
-                            setCompleted(true);
-                            setNotice("");
-                          }}
-                        />
-                      </Card.Content>
-                    </Card>
-                  ) : null}
-                  <Button variant="outline" onPress={() => void openPublicDeletionPage()}>
-                    {t("accountAuth.publicDeletionPage")}
-                    <AppIcon icon={AppIcons.open} size={18} />
-                  </Button>
-                </>
-              )}
-            </View>
-          </View>
-        ) : null}
+        <EmailChange
+          action={action}
+          completed={completed}
+          t={t}
+          user={user}
+          setCompleted={setCompleted}
+          setNotice={setNotice}
+        />
+        <AccountSessions
+          action={action}
+          t={t}
+          sessions={sessions}
+          pending={pending}
+          setConfirm={setConfirm}
+        />
+        <AccountDeletion
+          action={action}
+          t={t}
+          deletion={deletion}
+          completed={completed}
+          setCompleted={setCompleted}
+          setNotice={setNotice}
+          openPublicDeletionPage={openPublicDeletionPage}
+        />
       </View>
+      <RevokeSessionDialog
+        confirm={confirm}
+        pending={pending}
+        setConfirm={setConfirm}
+        t={t}
+        execute={execute}
+        clearIfCurrent={clearIfCurrent}
+        sessions={sessions}
+      />
+    </KeyboardAwareScrollView>
+  );
+}
+
+function AccountSessions({
+  action,
+  t,
+  sessions,
+  pending,
+  setConfirm,
+}: {
+  action: Action;
+  t: Translate;
+  sessions: UseQueryResult<App.Data.Merchant.Auth.MerchantSessionData[], Error>;
+  pending: boolean;
+  setConfirm: Dispatch<SetStateAction<App.Data.Merchant.Auth.MerchantSessionData | "all" | null>>;
+}) {
+  return (
+    <>
+      {action === "sessions" ? (
+        <View className="gap-6">
+          <View className="gap-2">
+            <Typography muted>{t("accountHub.sessionsIntro")}</Typography>
+          </View>
+          <View className="gap-6">
+            {sessions.isPending ? (
+              <Spinner />
+            ) : sessions.isError ? (
+              <RequestError error={sessions.error} onRetry={() => void sessions.refetch()} />
+            ) : (
+              <Frame variant="plain">
+                <Frame.Panel>
+                  {sessions.data?.map((session) => (
+                    <Frame.Row key={session.id}>
+                      <Frame.Media>
+                        <AppIcon
+                          icon={session.is_current ? AppIcons.desktop : AppIcons.personCircle}
+                          size={22}
+                        />
+                      </Frame.Media>
+                      <Frame.Content>
+                        <Frame.Title numberOfLines={3}>
+                          {session.user_agent || t("accountAuth.unknownDevice")}
+                        </Frame.Title>
+                        {session.is_current ? (
+                          <Badge variant="info" className="self-start">
+                            {t("accountAuth.currentDevice")}
+                          </Badge>
+                        ) : null}
+                        {session.last_seen_at ? (
+                          <Frame.Description>
+                            {formatDateTime(session.last_seen_at)}
+                          </Frame.Description>
+                        ) : null}
+                      </Frame.Content>
+                      <Frame.Actions>
+                        {session.is_current ? (
+                          <SignOutButton disabled={pending} onPress={() => setConfirm(session)}>
+                            {t("accountAuth.revoke")}
+                          </SignOutButton>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            disabled={pending}
+                            onPress={() => setConfirm(session)}
+                          >
+                            {t("accountAuth.revoke")}
+                          </Button>
+                        )}
+                      </Frame.Actions>
+                    </Frame.Row>
+                  ))}
+                </Frame.Panel>
+              </Frame>
+            )}
+            <Typography type="body-sm" muted>
+              {t("accountHub.otherSessionsStay")}
+            </Typography>
+            <SignOutButton
+              disabled={pending || sessions.isPending || sessions.isError}
+              onPress={() => setConfirm("all")}
+            >
+              {t("accountAuth.signOutEverywhere")}
+            </SignOutButton>
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}
+function AccountDeletion({
+  action,
+  t,
+  deletion,
+  completed,
+  setCompleted,
+  setNotice,
+  openPublicDeletionPage,
+}: {
+  action: Action;
+  t: Translate;
+  deletion: UseQueryResult<App.Data.Merchant.Auth.MerchantAccountDeletionData, Error>;
+  completed: boolean;
+  setCompleted: Dispatch<SetStateAction<boolean>>;
+  setNotice: Dispatch<SetStateAction<string>>;
+  openPublicDeletionPage: () => Promise<void>;
+}) {
+  if (action !== "deletion") return null;
+  return (
+    <>
+      <View className="gap-6">
+        <View className="gap-2">
+          <Typography muted>{t("accountAuth.deletionDescription")}</Typography>
+        </View>
+        <View className="gap-6">
+          {deletion.isPending ? (
+            <Spinner />
+          ) : deletion.isError ? (
+            <RequestError error={deletion.error} onRetry={() => void deletion.refetch()} />
+          ) : (
+            <>
+              <DeletionPending visible={Boolean(deletion.data.requested_at) || completed} t={t} />
+              {deletion.data.blocking_merchants.length ? (
+                <>
+                  <Alert variant="info">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <Alert.Title>{t("accountHub.transferFirst")}</Alert.Title>
+                      <Alert.Description>{t("accountAuth.ownershipBlocked")}</Alert.Description>
+                    </Alert.Content>
+                  </Alert>
+                  {deletion.data.blocking_merchants.map((merchant) => (
+                    <Frame variant="plain" key={merchant.id}>
+                      <Frame.Panel>
+                        <Frame.Row>
+                          <Frame.Media>
+                            <AppIcon icon={AppIcons.storefront} size={22} />
+                          </Frame.Media>
+                          <Frame.Content>
+                            <Frame.Title>{merchant.name}</Frame.Title>
+                            <Frame.Description>
+                              {t("accountHub.transferOwnership")}
+                            </Frame.Description>
+                          </Frame.Content>
+                        </Frame.Row>
+                      </Frame.Panel>
+                    </Frame>
+                  ))}
+                </>
+              ) : !deletion.data.requested_at && !completed ? (
+                <Card>
+                  <Card.Content className="gap-6">
+                    <AccountActionForm
+                      destructive
+                      fields={[
+                        {
+                          name: "current_password",
+                          label: "accountAuth.currentPassword",
+                          secret: true,
+                        },
+                      ]}
+                      submitLabel={t("accountAuth.requestDeletion")}
+                      onSubmit={(v) =>
+                        auth.requestAccountDeletion({
+                          current_password: v.current_password ?? "",
+                        })
+                      }
+                      onSuccess={() => {
+                        setCompleted(true);
+                        setNotice("");
+                      }}
+                    />
+                  </Card.Content>
+                </Card>
+              ) : null}
+              <Button variant="outline" onPress={() => void openPublicDeletionPage()}>
+                {t("accountAuth.publicDeletionPage")}
+                <AppIcon icon={AppIcons.open} size={18} />
+              </Button>
+            </>
+          )}
+        </View>
+      </View>
+    </>
+  );
+}
+
+function RevokeSessionDialog({
+  confirm,
+  pending,
+  setConfirm,
+  t,
+  execute,
+  clearIfCurrent,
+  sessions,
+}: {
+  confirm: App.Data.Merchant.Auth.MerchantSessionData | "all" | null;
+  pending: boolean;
+  setConfirm: Dispatch<SetStateAction<App.Data.Merchant.Auth.MerchantSessionData | "all" | null>>;
+  t: Translate;
+  execute: (fn: () => Promise<unknown>, success?: string) => Promise<void>;
+  clearIfCurrent: (operation: () => Promise<unknown>) => Promise<void>;
+  sessions: UseQueryResult<App.Data.Merchant.Auth.MerchantSessionData[], Error>;
+}) {
+  return (
+    <>
       <ConfirmationDialog
         confirmIntent={
           confirm === "all" || (confirm !== null && confirm.is_current) ? "signOut" : "destructive"
@@ -384,6 +441,73 @@ export default function AccountSecurityScreen() {
           })
         }
       />
-    </KeyboardAwareScrollView>
+    </>
+  );
+}
+
+function EmailChange({
+  action,
+  completed,
+  t,
+  user,
+  setCompleted,
+  setNotice,
+}: {
+  action: Action;
+  completed: boolean;
+  t: Translate;
+  user: App.Data.Merchant.Auth.MerchantUserProfileData | null;
+  setCompleted: Dispatch<SetStateAction<boolean>>;
+  setNotice: Dispatch<SetStateAction<string>>;
+}) {
+  return (
+    <>
+      {action === "email" && !completed ? (
+        <Card>
+          <Card.Header>
+            <Card.Description>{t("accountAuth.emailDescription")}</Card.Description>
+          </Card.Header>
+          <Card.Content className="gap-6">
+            <View className="gap-1">
+              <Typography type="body-sm" muted>
+                {t("accountHub.currentEmail")}
+              </Typography>
+              <Typography weight="medium">{user?.email}</Typography>
+            </View>
+            <AccountActionForm
+              fields={[
+                { name: "email", label: "accountAuth.newEmail", keyboard: "email-address" },
+                { name: "current_password", label: "accountAuth.currentPassword", secret: true },
+              ]}
+              submitLabel={t("accountHub.sendConfirmation")}
+              onSubmit={(v) =>
+                auth.changeEmail({
+                  email: v.email?.trim() ?? "",
+                  current_password: v.current_password ?? "",
+                })
+              }
+              onSuccess={() => {
+                setCompleted(true);
+                setNotice(t("accountAuth.emailPending"));
+              }}
+            />
+            <Typography type="body-sm" muted>
+              {t("accountHub.emailBrowserHint")}
+            </Typography>
+          </Card.Content>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+function DeletionPending({ visible, t }: { visible: boolean; t: Translate }) {
+  if (!visible) return null;
+  return (
+    <Alert variant="success">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Description>{t("accountAuth.deletionPending")}</Alert.Description>
+      </Alert.Content>
+    </Alert>
   );
 }
