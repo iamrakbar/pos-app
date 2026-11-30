@@ -125,7 +125,11 @@ export function isPaymentExpired(
   forceExpired = false
 ): boolean {
   const value = extractStatusValue(status);
-  return forceExpired || ["expire", "expired"].includes(value) || isExpiredTimestamp(expiresAt);
+  if (extractStatusRecord(status)?.is_successful === true) return false;
+  if (value === "expire" || value === "expired") return true;
+  return (
+    (value === "pending" || value === "unpaid") && (forceExpired || isExpiredTimestamp(expiresAt))
+  );
 }
 
 export function getPaymentStatus(
