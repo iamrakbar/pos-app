@@ -1,0 +1,100 @@
+<div id="soeat-auth-preview">
+  <div class="review-controls" aria-label="Preview controls">
+    <label>Screen <select id="auth-screen"><option value="signin">Sign in</option><option value="forgot">Password recovery</option><option value="picker">Merchant picker</option><option value="empty">No merchant access</option><option value="account">Account & security</option><option value="password">Change password</option><option value="email">Change email</option><option value="sessions">Sessions</option><option value="delete">Delete account</option></select></label>
+    <label>Layout <select id="auth-layout"><option value="phone">Phone</option><option value="tablet">Tablet</option></select></label>
+  </div>
+  <div class="preview-stage viz-dotted-background">
+    <div class="product" aria-label="Soeat Android authentication design">
+      <div class="status"><span>9:41</span><span aria-label="Wi-Fi connected, battery full">▰ ▰</span></div>
+      <div id="auth-content" aria-live="polite"></div>
+      <div class="gesture" aria-hidden="true"></div>
+    </div>
+  </div>
+  <style>
+    #soeat-auth-preview{--app-bg:light-dark(#f8fafb,#101719);--app-surface:light-dark(#fff,#192225);--app-text:light-dark(#16292f,#edf5f6);--app-muted:light-dark(#52676e,#a9bcc2);--app-line:light-dark(#dce5e8,#344448);--app-primary:light-dark(#087d92,#59c7dd);--app-on-primary:light-dark(#fff,#07313d);--app-soft:light-dark(#e6f5f8,#193a42);--app-danger:light-dark(#b42332,#ffabb2);--app-warning:light-dark(#795515,#edcc83);font-family:system-ui,sans-serif;color:var(--app-text)}
+    #soeat-auth-preview *{box-sizing:border-box}
+    #soeat-auth-preview .review-controls{display:flex;gap:16px;flex-wrap:wrap;padding:0 0 16px}
+    #soeat-auth-preview label{display:grid;gap:8px;font-size:14px;font-weight:500}
+    #soeat-auth-preview select{font:inherit;color:var(--app-text);background:var(--app-surface);border:1px solid var(--app-line);border-radius:10px;padding:10px 12px}
+    #soeat-auth-preview .preview-stage{padding:24px 12px;display:flex;justify-content:center}
+    #soeat-auth-preview .product{background:var(--app-bg);width:390px;max-width:100%;border:1px solid var(--app-line);border-radius:24px;overflow:hidden;box-shadow:0 12px 40px #00000012;min-height:720px;display:flex;flex-direction:column}
+    #soeat-auth-preview .product.tablet{width:100%;min-height:650px}
+    #soeat-auth-preview .status{display:flex;justify-content:space-between;padding:16px 24px;font-size:12px;font-weight:500}
+    #soeat-auth-preview #auth-content{flex:1;display:flex;flex-direction:column}
+    #soeat-auth-preview .page{padding:16px 24px 32px;display:flex;flex:1;flex-direction:column;gap:24px;width:100%;max-width:480px;margin:auto}
+    #soeat-auth-preview .tablet .page{padding:32px;max-width:480px}
+    #soeat-auth-preview .tablet .settings{max-width:640px}
+    #soeat-auth-preview h2{font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-.6px;margin:0}
+    #soeat-auth-preview h3{font-size:16px;line-height:1.5;font-weight:600;margin:0}
+    #soeat-auth-preview p{font-size:14px;line-height:1.6;margin:0;color:var(--app-muted)}
+    #soeat-auth-preview .heading{display:grid;gap:8px}
+    #soeat-auth-preview .brand{color:var(--app-primary);font-size:24px;font-weight:650;letter-spacing:-1px;padding:24px 0 16px}
+    #soeat-auth-preview .brand span{font-size:12px;letter-spacing:.2px;font-weight:500;margin-left:8px;color:var(--app-muted)}
+    #soeat-auth-preview .fields{display:grid;gap:20px}
+    #soeat-auth-preview input{width:100%;min-width:0;border:1px solid var(--app-line);border-radius:12px;background:var(--app-surface);color:var(--app-text);font:400 16px system-ui;padding:14px;min-height:50px}
+    #soeat-auth-preview input::placeholder{color:var(--app-muted)}
+    #soeat-auth-preview .password-wrap{display:flex;align-items:center;border:1px solid var(--app-line);border-radius:12px;background:var(--app-surface)}
+    #soeat-auth-preview .password-wrap input{border:0;background:transparent}
+    #soeat-auth-preview button{font:500 14px system-ui;cursor:pointer;min-height:48px;border-radius:12px;padding:12px 16px;border:0;display:flex;gap:12px;align-items:center;justify-content:center;color:var(--app-text);background:transparent}
+    #soeat-auth-preview button.primary{background:var(--app-primary);color:var(--app-on-primary);width:100%}
+    #soeat-auth-preview button.outline{border:1px solid var(--app-line);background:var(--app-surface)}
+    #soeat-auth-preview button.text{padding:0;color:var(--app-primary);justify-content:flex-start}
+    #soeat-auth-preview .end{align-self:flex-end;margin-top:-12px}
+    #soeat-auth-preview .back{justify-content:flex-start;padding:0;align-self:flex-start;color:var(--app-muted)}
+    #soeat-auth-preview i{width:20px;height:20px;flex-shrink:0}
+    #soeat-auth-preview .surface{background:var(--app-surface);border:1px solid var(--app-line);border-radius:16px;overflow:hidden}
+    #soeat-auth-preview .row{display:flex;align-items:center;width:100%;text-align:start;justify-content:flex-start;border-radius:0;padding:16px;gap:12px;min-height:72px}
+    #soeat-auth-preview .row+.row{border-top:1px solid var(--app-line)}
+    #soeat-auth-preview .row .row-copy{flex:1;min-width:0;display:grid;gap:4px}
+    #soeat-auth-preview .row small{font-size:13px;font-weight:400;line-height:1.45;color:var(--app-muted);overflow-wrap:anywhere}
+    #soeat-auth-preview .row .chevron{color:var(--app-muted)}
+    #soeat-auth-preview .section{display:grid;gap:12px}
+    #soeat-auth-preview .section>h3{color:var(--app-muted);font-size:13px;font-weight:500}
+    #soeat-auth-preview .notice{display:flex;gap:12px;background:var(--app-soft);padding:16px;border-radius:12px;align-items:flex-start}
+    #soeat-auth-preview .notice div{display:grid;gap:4px;flex:1}
+    #soeat-auth-preview .notice strong{font-size:14px;font-weight:600}
+    #soeat-auth-preview .notice p{font-size:13px}
+    #soeat-auth-preview .notice button{min-height:32px;padding:4px 0;justify-content:flex-start;color:var(--app-primary)}
+    #soeat-auth-preview .identity{display:grid;gap:4px;padding:20px}
+    #soeat-auth-preview .danger{color:var(--app-danger)}
+    #soeat-auth-preview button.destructive{background:var(--app-danger);color:var(--app-bg);width:100%}
+    #soeat-auth-preview .spacer{flex:1;min-height:24px}
+    #soeat-auth-preview .center{text-align:center;align-items:center}
+    #soeat-auth-preview .empty-icon{color:var(--app-muted);margin:24px auto 8px;width:40px;height:40px}
+    #soeat-auth-preview .badge{font-size:12px;color:var(--app-primary);background:var(--app-soft);border-radius:6px;padding:4px 8px;white-space:nowrap}
+    #soeat-auth-preview .gesture{height:4px;width:96px;border-radius:4px;background:var(--app-text);margin:12px auto;opacity:.65}
+    #soeat-auth-preview .feedback{font-size:14px;color:var(--app-primary);line-height:1.5}
+    @media(max-width:420px){#soeat-auth-preview .preview-stage{padding:12px 0}#soeat-auth-preview .page{padding:16px 20px 24px}#soeat-auth-preview .product{border-radius:16px}#soeat-auth-preview .review-controls{gap:12px}}
+  </style>
+  <script>
+    (()=>{
+      const root=document.getElementById('soeat-auth-preview');
+      const content=root.querySelector('#auth-content');
+      const screen=root.querySelector('#auth-screen');
+      const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`;
+      const back=(name='Account & security',target='account')=>`<button class="back" data-go="${target}">${icon('arrow-left')}${name}</button>`;
+      const heading=(title,desc='')=>`<div class="heading"><h2>${title}</h2>${desc?`<p>${desc}</p>`:''}</div>`;
+      const field=(name,type='text',placeholder='')=>`<label>${name}${type==='password'?`<span class="password-wrap"><input type="password" placeholder="${placeholder}" autocomplete="off"><button aria-label="Show ${name.toLowerCase()}" data-reveal>${icon('eye')}</button></span>`:`<input type="${type}" placeholder="${placeholder}" autocomplete="off">`}</label>`;
+      const primary=(label,action='demo')=>`<button class="primary" data-action="${action}">${label}</button>`;
+      const row=(label,desc,ico,target,extra='')=>`<button class="row" data-go="${target}">${icon(ico)}<span class="row-copy"><span>${label}</span><small>${desc}</small></span>${extra}${icon('chevron-right')}</button>`;
+      const pages={
+        signin:()=>`<div class="page"><div class="brand">soeat<span>Merchant</span></div>${heading('Welcome back','Sign in to manage your merchant account.')}<div class="fields">${field('Email','email','you@example.com')}${field('Password','password','Enter your password')}</div><button class="text end" data-go="forgot">Forgot password?</button>${primary('Sign in','login')}<div class="feedback" role="status"></div><div class="spacer"></div><p class="center">Use the email linked to your merchant account.</p></div>`,
+        forgot:()=>`<div class="page">${back('Sign in','signin')}${heading('Reset your password','Enter your email and we’ll send a password reset link.')}<div class="fields">${field('Email','email','you@example.com')}</div>${primary('Send reset link','reset')}<div class="feedback" role="status"></div><p>Open the email in your browser. After resetting your password, return here to sign in.</p></div>`,
+        picker:()=>`<div class="page">${heading('Choose a merchant','Signed in as alex@example.com')}<div class="surface">${row('Kopi Senja','Manager','store','account')}${row('Dapur Pagi','Owner','store','account')}</div><p>Your access is managed by each merchant’s owner.</p><div class="spacer"></div><button class="text" data-go="signin">Sign out</button></div>`,
+        empty:()=>`<div class="page">${heading('Your merchants')}<div class="spacer"></div><div class="heading center">${icon('store').replace('<i ','<i class="empty-icon" ')}<h3>No merchant access yet</h3><p>Ask a merchant owner to invite alex@example.com. Your account is still signed in.</p></div>${primary('Check again','check')}<div class="feedback" role="status"></div><div class="spacer"></div><button class="text" data-go="signin">Sign out</button></div>`,
+        account:()=>`<div class="page settings">${back('Settings','picker')}${heading('Account & security')}<div class="surface identity"><h3>Alex Morgan</h3><p>alex@example.com</p><button class="text" data-action="profile">Edit profile</button></div><div class="notice">${icon('mail')}<div><strong>Verify your email</strong><p>Confirm your address to keep your account up to date.</p><button data-action="verification">Resend verification email</button></div></div><div class="section"><h3>Security</h3><div class="surface">${row('Password','Update your sign-in password','lock-keyhole','password')}${row('Login email','alex@example.com','mail','email')}${row('Sessions','Review devices signed in to your account','smartphone','sessions')}</div></div><div class="section"><h3>Account</h3><div class="surface">${row('Switch merchant','Kopi Senja','store','picker')}${row('Delete account','Request permanent account deletion','trash-2','delete')}</div></div><button class="outline" data-go="signin">Sign out</button><div class="feedback" role="status"></div></div>`,
+        password:()=>`<div class="page">${back()}${heading('Change password','You’ll be signed out on all devices after changing your password.')}<div class="fields">${field('Current password','password')}${field('New password','password')}${field('Confirm new password','password')}</div>${primary('Change password','password')}<div class="feedback" role="status"></div></div>`,
+        email:()=>`<div class="page">${back()}${heading('Change login email','Your current email stays active until you confirm the new address.')}<p>Current email<br><strong>alex@example.com</strong></p><div class="fields">${field('New email','email','new@example.com')}${field('Current password','password')}</div>${primary('Send confirmation','email')}<div class="feedback" role="status"></div><p>Confirm the link at your new address, then sign in again.</p></div>`,
+        sessions:()=>`<div class="page">${back()}${heading('Signed-in devices','Sign out of any session you don’t recognize.')}<div class="surface"><div class="row">${icon('tablet')}<div class="row-copy"><span>Android tablet</span><small>Last active just now</small></div><span class="badge">This device</span></div><div class="row">${icon('laptop')}<div class="row-copy"><span>Postman</span><small>Last active 10 minutes ago</small></div><button class="text" data-action="revoke">Revoke</button></div></div><p>Revoking another device keeps you signed in here.</p><div class="spacer"></div><button class="outline danger" data-action="everywhere">Sign out everywhere</button><div class="feedback" role="status"></div></div>`,
+        delete:()=>`<div class="page">${back()}${heading('Delete account','Deletion is permanent after you confirm the email link.')}<div class="notice">${icon('info')}<div><strong>Transfer ownership first</strong><p>You’re the last owner of Kopi Senja. Add another owner before requesting deletion.</p></div></div><div class="surface"><div class="row">${icon('store')}<div class="row-copy"><span>Kopi Senja</span><small>Ownership transfer required</small></div></div></div><button class="outline" data-action="public">Open account request page ${icon('external-link')}</button><p>Once eligible, you’ll confirm your password and receive an email to complete deletion.</p><div class="feedback" role="status"></div></div>`
+      };
+      function render(){content.innerHTML=pages[screen.value]();if(globalThis.lucide)lucide.createIcons();}
+      screen.addEventListener('change',render);
+      root.querySelector('#auth-layout').addEventListener('change',e=>root.querySelector('.product').classList.toggle('tablet',e.target.value==='tablet'));
+      root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go){screen.value=b.dataset.go;render();}else if(b.hasAttribute('data-reveal')){const input=b.parentElement.querySelector('input');input.type=input.type==='password'?'text':'password';b.setAttribute('aria-label',input.type==='password'?'Show password':'Hide password');}else if(b.dataset.action){const messages={reset:'If an account exists for that email, a reset link is on its way.',verification:'Verification email sent. Return here after confirming the link.',email:'Check your new email to confirm the change. Your current email is still active.',password:'Preview: success returns you to sign-in.',revoke:'Postman session revoked. This device remains signed in.',everywhere:'Preview: a confirmation dialog explains that every device will be signed out.',check:'Your memberships have been checked. No merchants are available yet.',profile:'Preview: profile details open in a dedicated form.',public:'Preview: opens the public account request page in your browser.'};if(b.dataset.action==='login'){screen.value='picker';render();return;}const f=content.querySelector('.feedback');if(f)f.textContent=messages[b.dataset.action]||'Preview only';}});
+      render();
+      const options={verified:false};
+      if(globalThis.Tweak){const tweak=new Tweak({container:root.querySelector('.product'),onChange:()=>{const notice=content.querySelector('.notice');if(screen.value==='account'&&notice)notice.hidden=options.verified;}});tweak.addToggle(options,'verified',{label:'Email verified'});}
+    })();
+  </script>
+</div>
